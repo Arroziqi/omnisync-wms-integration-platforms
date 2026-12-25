@@ -1,8 +1,8 @@
 import './global.css';
 
 export const metadata = {
-  title: 'OmniSync | Enterprise WMS Multi-Channel Integration Hub',
-  description: 'Seamless real-time inventory synchronization, instant marketplace order retrieval, and high-performance event-driven webhooks for modern commerce.',
+  title: 'OmniSync | Orders and stock across marketplaces',
+  description: 'A portfolio project: warehouse software that syncs orders and stock with marketplaces. Try the dashboard demo with sample data.',
 };
 
 export default function RootLayout({

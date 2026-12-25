@@ -15,7 +15,8 @@
     "skipDefaultLibCheck": true,
     "typeRoots": ["./node_modules/@types"],
     "paths": {
-      "@omnisync-workspace/shared": ["./packages/shared/src/index.ts"]
+      "@omnisync-workspace/shared": ["./packages/shared/src/index.ts"],
+      "@omnisync-workspace/mock-marketplace": ["./packages/mock-marketplace/src/index.ts"]
     }
   },
   "exclude": ["node_modules", "tmp"]

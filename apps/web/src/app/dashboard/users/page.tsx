@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
+import { apiFetch } from '../../../lib/api-client';
 
 interface User {
   id: string;
@@ -39,12 +40,9 @@ export default function UsersPage() {
 
   const fetchUsersAndRoles = async () => {
     try {
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-
       const [usersRes, rolesRes] = await Promise.all([
-        fetch(`${apiBase}/api/v1/users`, { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch(`${apiBase}/api/v1/roles`, { headers: { 'Authorization': `Bearer ${token}` } })
+        apiFetch('/users'),
+        apiFetch('/roles')
       ]);
 
       if (!usersRes.ok || !rolesRes.ok) {
@@ -81,15 +79,8 @@ export default function UsersPage() {
     setError('');
     
     try {
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-
-      const response = await fetch(`${apiBase}/api/v1/users`, {
+      const response = await apiFetch('/users', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
         body: JSON.stringify({
           name,
           email,
@@ -127,15 +118,8 @@ export default function UsersPage() {
     setError('');
 
     try {
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-
-      const response = await fetch(`${apiBase}/api/v1/users/${currentUser.id}`, {
+      const response = await apiFetch(`/users/${currentUser.id}`, {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
         body: JSON.stringify({
           name,
           email,
@@ -164,14 +148,8 @@ export default function UsersPage() {
     setError('');
 
     try {
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-
-      const response = await fetch(`${apiBase}/api/v1/users/${userId}`, {
+      const response = await apiFetch(`/users/${userId}`, {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
       });
 
       if (!response.ok) {

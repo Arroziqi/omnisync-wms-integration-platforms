@@ -24,7 +24,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
  * Notification visibility: broadcast (userId=null) + user-specific records.
  */
 @UseGuards(JwtAuthGuard)
-@Controller('api/v1/notifications')
+@Controller('notifications')
 export class NotificationController {
   constructor(private readonly notificationService: NotificationService) {}
 
@@ -42,7 +42,7 @@ export class NotificationController {
     @Query('severity') severity?: NotificationSeverity,
     @Query('includeDismissed') includeDismissed?: string,
   ) {
-    const userId: string | undefined = req.user?.id;
+    const userId: string | undefined = req.user?.userId;
     const isReadBool =
       isRead === 'true' ? true : isRead === 'false' ? false : undefined;
     const includeDismissedBool = includeDismissed === 'true';
@@ -64,7 +64,7 @@ export class NotificationController {
    */
   @Get('unread-count')
   async getUnreadCount(@Request() req: any) {
-    const userId: string | undefined = req.user?.id;
+    const userId: string | undefined = req.user?.userId;
     const count = await this.notificationService.getUnreadCount(userId);
     return { count };
   }
@@ -76,7 +76,7 @@ export class NotificationController {
   @Patch('read-all')
   @HttpCode(HttpStatus.OK)
   async markAllAsRead(@Request() req: any) {
-    const userId: string | undefined = req.user?.id;
+    const userId: string | undefined = req.user?.userId;
     return this.notificationService.markAllAsRead(userId);
   }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from 'react';
+import { apiFetch } from '../../../../lib/api-client';
 
 interface SyncJob {
   id: string;
@@ -38,15 +39,12 @@ export default function SyncMonitoringPage() {
   const [syncingAll, setSyncingAll] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const api = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-
   const fetchStats = useCallback(async () => {
-    const token = localStorage.getItem('access_token');
     try {
-      const res = await fetch(`${api}/api/v1/monitoring/sync-stats`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await apiFetch('/monitoring/sync-stats');
       if (res.ok) setStats(await res.json());
     } finally { setLoading(false); }
-  }, [api]);
+  }, []);
 
   useEffect(() => { fetchStats(); const t = setInterval(fetchStats, 30000); return () => clearInterval(t); }, [fetchStats]);
 
@@ -55,7 +53,7 @@ export default function SyncMonitoringPage() {
   const handleSyncAll = async () => {
     setSyncingAll(true);
     try {
-      const res = await fetch(`${api}/api/v1/orders/sync-all`, { method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('access_token')}` } });
+      const res = await apiFetch('/orders/sync-all', { method: 'POST' });
       const d = await res.json();
       showToast(d.message || 'Sync triggered');
       setTimeout(fetchStats, 2000);
@@ -84,7 +82,7 @@ export default function SyncMonitoringPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <div>
           <h2 style={{ fontSize: '1.5rem', fontWeight: 700, background: 'linear-gradient(135deg,#f8fafc 30%,#06b6d4)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.02em' }}>Sync Monitoring</h2>
-          <p style={{ fontSize: '0.85rem', color: '#64748b', marginTop: 4 }}>Real-time order synchronization pipeline visibility</p>
+          <p style={{ fontSize: '0.85rem', color: '#64748b', marginTop: 4 }}>Order, listing and stock sync jobs. Refreshes every 30 seconds.</p>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           <button id="btn-refresh-sync" onClick={fetchStats} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 10, background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)', color: '#6366f1', fontSize: '0.85rem', fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}>
@@ -123,7 +121,7 @@ export default function SyncMonitoringPage() {
                       <td>{r.total}</td>
                       <td style={{ color: '#10b981', fontWeight: 600 }}>{r.completed}</td>
                       <td style={{ color: r.failed > 0 ? '#ef4444' : '#64748b', fontWeight: 600 }}>{r.failed}</td>
-                      <td><span style={{ background: Number(r.successRate) >= 90 ? 'rgba(16,185,129,0.1)' : 'rgba(245,158,11,0.1)', color: Number(r.successRate) >= 90 ? '#10b981' : '#f59e0b', padding: '3px 10px', borderRadius: 9999, fontSize: '0.8rem', fontWeight: 700 }}>{r.successRate}</span></td>
+                      <td><span style={{ background: parseFloat(r.successRate) >= 90 ? 'rgba(16,185,129,0.1)' : 'rgba(245,158,11,0.1)', color: parseFloat(r.successRate) >= 90 ? '#10b981' : '#f59e0b', padding: '3px 10px', borderRadius: 9999, fontSize: '0.8rem', fontWeight: 700 }}>{r.successRate}</span></td>
                     </tr>
                   ))}
                 </tbody>

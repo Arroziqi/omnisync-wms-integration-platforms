@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from 'react';
+import { DEMO_URL, REPO_URL } from '../links';
 
 export default function BusinessOverviewPage() {
   const [_mounted, setMounted] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
 
-  // ROI Calculator States
+  // Cost calculator inputs
   const [monthlyOrders, setMonthlyOrders] = useState(15000);
   const [errorRate, setErrorRate] = useState(2.5); // percentage
   const [penaltyFee, setPenaltyFee] = useState(15); // average cost per penalty / cancelation
@@ -28,12 +29,10 @@ export default function BusinessOverviewPage() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // ROI Calculations
-  const penaltiesSaved = Math.round(monthlyOrders * (errorRate / 100) * penaltyFee);
-  const laborSavedVal = Math.round(laborHours * 30); // Estimating $30/hour operations labor cost
-  const totalSavings = penaltiesSaved + laborSavedVal;
-  const subscriptionCost = 249; // $249 / month enterprise subscription
-  const roiPercentage = Math.round(((totalSavings - subscriptionCost) / subscriptionCost) * 100);
+  // Cost of the current way of working
+  const penaltyCost = Math.round(monthlyOrders * (errorRate / 100) * penaltyFee);
+  const laborCost = Math.round(laborHours * 30); // Assumes $30 per hour
+  const totalCost = penaltyCost + laborCost;
 
   return (
     <div className="landing-page-container">
@@ -56,14 +55,15 @@ export default function BusinessOverviewPage() {
             <a href="/#features">Features</a>
             <a href="/#marketplaces">Marketplaces</a>
             <a href="/#architecture">Architecture</a>
-            <a href="/#benefits">Benefits</a>
-            <a href="/business-overview" className="active">Business ROI</a>
+            <a href="/#status">What is real</a>
+            <a href="/business-overview" className="active">Use cases</a>
             <a href="/docs">Docs Hub</a>
           </nav>
 
           <div className="nav-actions">
-            <a href="http://localhost:3000/login" className="btn-primary nav-btn">
-              <span>Access Portal</span>
+            <a href={REPO_URL} className="btn-secondary nav-btn nav-github" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href={DEMO_URL} className="btn-primary nav-btn">
+              <span>Open live demo</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="btn-icon">
                 <path d="M5 12h14M12 5l7 7-7 7" />
               </svg>
@@ -79,27 +79,27 @@ export default function BusinessOverviewPage() {
             <svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12" style={{ marginRight: '4px' }}>
               <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>
             </svg>
-            <span>BUSINESS STRATEGY & ROI</span>
+            <span>USE CASES</span>
           </div>
 
           <h1 className="hero-title">
-            Maximize Yield. <br />
-            <span className="gradient-text">Eliminate Overselling.</span>
+            Why sync stock <br />
+            <span className="gradient-text">across stores?</span>
           </h1>
 
           <p className="hero-subtitle">
-            OmniSync bridges the gap between digital sales frontends and WMS inventory realities. Protect your marketplace ratings, capture operational margins, and scale without friction.
+            The situations OmniSync is designed for, and a calculator for what overselling costs. This is a portfolio project: nothing here is a measured customer result.
           </p>
 
           <div className="hero-ctas">
-            <a href="#roi-calculator" className="btn-primary hero-btn">
-              <span>Calculate Your ROI</span>
+            <a href="#cost-calculator" className="btn-primary hero-btn">
+              <span>Open the calculator</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="btn-icon">
                 <path d="M19 14l-7 7-7-7M12 21V3" />
               </svg>
             </a>
             <a href="#use-cases" className="btn-secondary hero-btn">
-              Explore Use Cases
+              See the use cases
             </a>
           </div>
         </div>
@@ -111,7 +111,7 @@ export default function BusinessOverviewPage() {
               <span className="dot dot-red"></span>
               <span className="dot dot-yellow"></span>
               <span className="dot dot-green"></span>
-              <span className="metrics-box-title">Financial Impact Summary</span>
+              <span className="metrics-box-title">Design goals</span>
             </div>
             <div className="metrics-box-body">
               <div className="impact-item">
@@ -124,8 +124,8 @@ export default function BusinessOverviewPage() {
                   </svg>
                 </div>
                 <div className="impact-text">
-                  <h3>0% Cancellation Rates</h3>
-                  <p>Real-time stock synchronization eliminates overselling and subsequent platform listing penalties.</p>
+                  <h3>Less overselling</h3>
+                  <p>Open orders reserve stock, and each change queues an update for every linked listing.</p>
                 </div>
               </div>
 
@@ -137,8 +137,8 @@ export default function BusinessOverviewPage() {
                   </svg>
                 </div>
                 <div className="impact-text">
-                  <h3>90% Faster Recovery</h3>
-                  <p>Isolated Dead Letter Queues (DLQ) allow operations staff to recover failed sync events inside seconds.</p>
+                  <h3>Failures you can see</h3>
+                  <p>Jobs that use up their retries are listed with their error and can be retried from the dashboard.</p>
                 </div>
               </div>
 
@@ -151,8 +151,8 @@ export default function BusinessOverviewPage() {
                   </svg>
                 </div>
                 <div className="impact-text">
-                  <h3>Unified Channels</h3>
-                  <p>Add new Shopee, Lazada, or TikTok Shop integrations on-the-fly without changing backend architecture.</p>
+                  <h3>One connector interface</h3>
+                  <p>Each marketplace sits behind the same interface. Today all three are served by a mock.</p>
                 </div>
               </div>
             </div>
@@ -163,54 +163,54 @@ export default function BusinessOverviewPage() {
       {/* Use Cases Section */}
       <section className="use-cases-section" id="use-cases">
         <div className="section-header">
-          <h2 className="section-title">Designed for Enterprise Scale</h2>
-          <p className="section-subtitle">Real-world operational challenges solved by OmniSync’s high-throughput architecture.</p>
+          <h2 className="section-title">Situations It Is Designed For</h2>
+          <p className="section-subtitle">Examples of the problem, not customer stories.</p>
         </div>
 
         <div className="use-cases-grid">
           <div className="use-case-card glass-card">
             <div className="use-case-tag badge badge-info">Flash Sales</div>
-            <h3>Double-Digit Campaigns</h3>
-            <p>During peak shopping events (11.11, 12.12), transaction volumes spike by 10x. OmniSync’s BullMQ architecture queues webhook events to absorb traffic spikes, throttling calls safely to avoid marketplace rate bans while maintaining under-2-second sync latency.</p>
+            <h3>Campaign Days</h3>
+            <p>On days like 11.11 or 12.12 many orders arrive at once. Imports wait in a queue, and marketplace calls stay under a rate limit per seller account.</p>
             <div className="use-case-footer">
-              <span className="val-pill">Throttling Protection</span>
-              <span className="val-pill">Spike Absorption</span>
+              <span className="val-pill">Rate limit</span>
+              <span className="val-pill">Job queue</span>
             </div>
           </div>
 
           <div className="use-case-card glass-card">
-            <div className="use-case-tag badge badge-success">3PL & Logistics</div>
-            <h3>Multi-Warehouse Routing</h3>
-            <p>Coordinate physical inventories located across distributed hubs. Whenever stock moves, adjustments are instantly verified and balanced across online storefront listings, preventing disjointed catalog states and overselling disputes.</p>
+            <div className="use-case-tag badge badge-success">Warehouses</div>
+            <h3>Stock in Several Places</h3>
+            <p>Stock is tracked per warehouse, with transfers and a movement history. Listings get the total available across active warehouses.</p>
             <div className="use-case-footer">
-              <span className="val-pill">Distributed Inventory</span>
-              <span className="val-pill">ERP Sync</span>
+              <span className="val-pill">Transfers</span>
+              <span className="val-pill">Movement log</span>
             </div>
           </div>
 
           <div className="use-case-card glass-card">
             <div className="use-case-tag badge badge-warning">Operations</div>
-            <h3>Rapid Business Scaling</h3>
-            <p>Seamlessly expand storefront footprints. Adding new Lazada outlets, secondary TikTok Shops, or localized Shopee hubs requires zero custom code. Enable secure OAuth tokens inside the admin dashboard to extend coverage instantly.</p>
+            <h3>Several Stores</h3>
+            <p>Stores are connected through OAuth and their tokens are encrypted. Only the mock marketplace has been connected so far, not a real seller account.</p>
             <div className="use-case-footer">
-              <span className="val-pill">Zero Custom Code</span>
-              <span className="val-pill">Encrypted OAuth</span>
+              <span className="val-pill">OAuth</span>
+              <span className="val-pill">Encrypted tokens</span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Interactive ROI Calculator */}
-      <section className="roi-section" id="roi-calculator">
+      {/* Cost calculator */}
+      <section className="cost-section" id="cost-calculator">
         <div className="section-header">
-          <h2 className="section-title">Operational ROI Calculator</h2>
-          <p className="section-subtitle">Estimate your monthly savings by switching to OmniSync’s automated event-driven sync pipeline.</p>
+          <h2 className="section-title">What Does Overselling Cost?</h2>
+          <p className="section-subtitle">Simple arithmetic on your own numbers. It does not predict what OmniSync would save.</p>
         </div>
 
-        <div className="roi-calculator-grid glass-card">
+        <div className="cost-calculator-grid glass-card">
           <div className="calculator-controls">
             <h3>Configure Your Metrics</h3>
-            <p className="controls-intro">Slide the values below to match your warehouse’s current multi-channel retail operations.</p>
+            <p className="controls-intro">The starting values are placeholders, not benchmarks.</p>
 
             <div className="slider-group">
               <div className="slider-header">
@@ -295,38 +295,28 @@ export default function BusinessOverviewPage() {
 
           <div className="calculator-results">
             <div className="results-header">
-              <h3>Estimated Monthly Value</h3>
-              <p>Based on operational labor rate of $30/hr and enterprise platform fees.</p>
+              <h3>Estimated Monthly Cost</h3>
+              <p>Assumes $30 per hour of manual work.</p>
             </div>
 
             <div className="results-metrics">
               <div className="result-metric-card">
-                <span className="metric-title">Avoided Platform Penalties</span>
-                <span className="metric-number text-error">${penaltiesSaved.toLocaleString()}</span>
+                <span className="metric-title">Penalties and refunds</span>
+                <span className="metric-number text-error">${penaltyCost.toLocaleString()}</span>
               </div>
 
               <div className="result-metric-card">
-                <span className="metric-title">Recovered Labor Value</span>
-                <span className="metric-number text-cyan">${laborSavedVal.toLocaleString()}</span>
+                <span className="metric-title">Manual work</span>
+                <span className="metric-number text-cyan">${laborCost.toLocaleString()}</span>
               </div>
 
               <div className="result-metric-card total">
                 <div className="metric-glow"></div>
-                <span className="metric-title">Total Estimated Savings</span>
-                <span className="metric-number text-success">${totalSavings.toLocaleString()}/mo</span>
+                <span className="metric-title">Total</span>
+                <span className="metric-number text-success">${totalCost.toLocaleString()}/mo</span>
               </div>
             </div>
 
-            <div className="roi-output-footer">
-              <div className="roi-stat">
-                <span className="roi-label">OmniSync Cost</span>
-                <span className="roi-val">${subscriptionCost}/mo</span>
-              </div>
-              <div className="roi-stat">
-                <span className="roi-label">Calculated ROI</span>
-                <span className="roi-val text-success">+{roiPercentage}%</span>
-              </div>
-            </div>
           </div>
         </div>
       </section>
@@ -334,14 +324,14 @@ export default function BusinessOverviewPage() {
       {/* Before vs After Section */}
       <section className="workflow-section">
         <div className="section-header">
-          <h2 className="section-title">Operational Workflow Transformation</h2>
-          <p className="section-subtitle">A direct comparison of traditional warehousing headaches vs. OmniSync’s automated event stream.</p>
+          <h2 className="section-title">Before and After</h2>
+          <p className="section-subtitle">The manual routine next to the flow OmniSync implements.</p>
         </div>
 
         <div className="workflow-grid">
           <div className="wf-card glass-card before">
             <div className="wf-badge badge badge-error">Without OmniSync</div>
-            <h3>Manual Chaos & Delays</h3>
+            <h3>Spreadsheets and Uploads</h3>
             <ul className="wf-steps">
               <li>
                 <div className="step-num">1</div>
@@ -361,14 +351,14 @@ export default function BusinessOverviewPage() {
                 <div className="step-num">3</div>
                 <div>
                   <h4>Silent Stockouts & Mismatches</h4>
-                  <p>Unsynchronized listings lead to overselling during sales spikes, prompting heavy penalty disputes.</p>
+                  <p>Unsynchronized listings lead to overselling during sales spikes, which leads to cancellations and disputes.</p>
                 </div>
               </li>
               <li>
                 <div className="step-num">4</div>
                 <div>
                   <h4>Difficult Resolution</h4>
-                  <p>Failures are undocumented, requiring tedious database reconstruction and customer refunds.</p>
+                  <p>Failures are undocumented, so finding out what went wrong takes time.</p>
                 </div>
               </li>
             </ul>
@@ -376,34 +366,34 @@ export default function BusinessOverviewPage() {
 
           <div className="wf-card glass-card after">
             <div className="wf-badge badge badge-success">With OmniSync</div>
-            <h3>Automated Event Orchestration</h3>
+            <h3>Queue and Retry</h3>
             <ul className="wf-steps">
               <li>
                 <div className="step-num">1</div>
                 <div>
-                  <h4>Barcode Adjustments</h4>
-                  <p>Barcode scans instantly trigger database inventory updates inside physical warehouses.</p>
+                  <h4>Stock Adjustment</h4>
+                  <p>Someone adjusts or transfers stock in the dashboard, or an imported order reserves it.</p>
                 </div>
               </li>
               <li>
                 <div className="step-num">2</div>
                 <div>
-                  <h4>BullMQ Queue Broker</h4>
-                  <p>OmniSync captures adjustments and streams events asynchronously to the outbound queue broker.</p>
+                  <h4>BullMQ Queue</h4>
+                  <p>The change queues one job for each linked listing.</p>
                 </div>
               </li>
               <li>
                 <div className="step-num">3</div>
                 <div>
-                  <h4>Dynamic Rate Shaper</h4>
-                  <p>Queue workers shapes API dispatches to fully comply with Shopee, Lazada, and TikTok Shop request quotas.</p>
+                  <h4>Rate Limit</h4>
+                  <p>Workers count calls per seller account and wait when the limit is reached.</p>
                 </div>
               </li>
               <li>
                 <div className="step-num">4</div>
                 <div>
-                  <h4>Protected DLQ & Recovers</h4>
-                  <p>Failed callbacks isolate inside the central controller dashboard for immediate, single-click manual recovery.</p>
+                  <h4>Dead Letters</h4>
+                  <p>Jobs that keep failing are listed in the dashboard, where they can be retried or discarded.</p>
                 </div>
               </li>
             </ul>
@@ -414,8 +404,8 @@ export default function BusinessOverviewPage() {
       {/* Synchronization Pipelines Visual */}
       <section className="pipelines-section">
         <div className="section-header">
-          <h2 className="section-title">OmniSync Core Pipelines</h2>
-          <p className="section-subtitle">Understand how data moves securely between physical stocks and storefront platforms.</p>
+          <h2 className="section-title">Two Flows</h2>
+          <p className="section-subtitle">How stock goes out and how orders come in.</p>
         </div>
 
         <div className="pipelines-container glass-card">
@@ -424,13 +414,13 @@ export default function BusinessOverviewPage() {
               className={`tab-btn ${activePipeline === 'stock' ? 'active' : ''}`}
               onClick={() => setActivePipeline('stock')}
             >
-              Stock Broadcast Flow
+              Stock out
             </button>
             <button 
               className={`tab-btn ${activePipeline === 'order' ? 'active' : ''}`}
               onClick={() => setActivePipeline('order')}
             >
-              Order Ingestion Flow
+              Orders in
             </button>
           </div>
 
@@ -440,25 +430,25 @@ export default function BusinessOverviewPage() {
                 <div className="flow-step glass-card">
                   <div className="flow-num">1</div>
                   <h4>WMS Stock Adjustment</h4>
-                  <p>Physical inventory change is detected via standard barcode scanning or ERP entry.</p>
+                  <p>Stock is adjusted or transferred in the dashboard, or reserved by an order.</p>
                 </div>
                 <div className="flow-arrow">➔</div>
                 <div className="flow-step glass-card highlight-cyan">
                   <div className="flow-num">2</div>
-                  <h4>Outbound Event Broker</h4>
-                  <p>NestJS server registers the change and schedules BullMQ queue jobs for multi-channel broadcasts.</p>
+                  <h4>Queue</h4>
+                  <p>The API saves the change, then adds a BullMQ job for each linked listing.</p>
                 </div>
                 <div className="flow-arrow">➔</div>
                 <div className="flow-step glass-card highlight-indigo">
                   <div className="flow-num">3</div>
-                  <h4>Quota Compliance Guard</h4>
-                  <p>Dynamic rate limiters control dispatch rates per seller account to protect API connections from bans.</p>
+                  <h4>Rate Limit</h4>
+                  <p>A sliding window in Redis limits calls per seller account.</p>
                 </div>
                 <div className="flow-arrow">➔</div>
                 <div className="flow-step glass-card">
                   <div className="flow-num">4</div>
-                  <h4>Marketplace Updates</h4>
-                  <p>Store listings on Shopee, Lazada, and TikTok Shop update successfully within &lt; 2 seconds.</p>
+                  <h4>Listing Update</h4>
+                  <p>The listing is marked synced only after the marketplace call succeeds.</p>
                 </div>
               </div>
             ) : (
@@ -466,25 +456,25 @@ export default function BusinessOverviewPage() {
                 <div className="flow-step glass-card">
                   <div className="flow-num">1</div>
                   <h4>Customer Purchase</h4>
-                  <p>Customer buys a product listing on TikTok Shop, Shopee, or Lazada storefront.</p>
+                  <p>An order is placed. In development it comes from the mock marketplace.</p>
                 </div>
                 <div className="flow-arrow">➔</div>
                 <div className="flow-step glass-card highlight-cyan">
                   <div className="flow-num">2</div>
-                  <h4>Secure Webhook Ingestion</h4>
-                  <p>Fastify backend captures incoming webhooks, validates signatures, and checks idempotency filters.</p>
+                  <h4>Webhook</h4>
+                  <p>The NestJS API checks the signature and timestamp and ignores duplicates.</p>
                 </div>
                 <div className="flow-arrow">➔</div>
                 <div className="flow-step glass-card highlight-indigo">
                   <div className="flow-num">3</div>
-                  <h4>Reliable Worker Execution</h4>
-                  <p>Queue workers validate variant mapping, log transitions, and resolve sync payloads securely.</p>
+                  <h4>Worker</h4>
+                  <p>A job fetches the order and matches its lines to local variants by SKU.</p>
                 </div>
                 <div className="flow-arrow">➔</div>
                 <div className="flow-step glass-card">
                   <div className="flow-num">4</div>
-                  <h4>WMS Order Generation</h4>
-                  <p>Order is safely committed to the central WMS database for physical picking and packing operations.</p>
+                  <h4>Order Saved</h4>
+                  <p>The order is saved and its stock is reserved in one database transaction.</p>
                 </div>
               </div>
             )}
@@ -495,11 +485,11 @@ export default function BusinessOverviewPage() {
       {/* CTA Footer Section */}
       <section className="cta-footer-section">
         <div className="cta-footer-card glass-card">
-          <h2>Bring Operational Excellence to Your Store</h2>
-          <p>Gain absolute control over order tracking, inventory synchronization, and marketplace token health today.</p>
+          <h2>Try the Dashboard</h2>
+          <p>The demo has sample stores, orders and failed jobs. It runs in your browser.</p>
           <div className="cta-actions">
-            <a href="http://localhost:3000/login" className="btn-primary cta-btn">
-              <span>Access Control Portal</span>
+            <a href={DEMO_URL} className="btn-primary cta-btn">
+              <span>Open live demo</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="btn-icon">
                 <path d="M5 12h14M12 5l7 7-7 7" />
               </svg>
@@ -513,7 +503,7 @@ export default function BusinessOverviewPage() {
 
       {/* Footer */}
       <footer className="footer">
-        <p>&copy; 2026 OmniSync Platform. All rights reserved. Enterprise Warehousing Integrations.</p>
+        <p>OmniSync is a portfolio project with no real users or merchants. <a href={REPO_URL}>Source on GitHub</a></p>
       </footer>
 
       {/* Custom Styles specific to Business Overview Page */}
@@ -627,6 +617,29 @@ export default function BusinessOverviewPage() {
 
         .nav-links a:hover, .nav-links a.active {
           color: #f8fafc;
+        }
+
+        .nav-actions {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+
+        .footer a {
+          color: #94a3b8;
+          text-decoration: underline;
+        }
+
+        @media (max-width: 768px) {
+          .nav-links {
+            display: none;
+          }
+        }
+
+        @media (max-width: 480px) {
+          .nav-github {
+            display: none;
+          }
         }
 
         .nav-btn {
@@ -856,8 +869,8 @@ export default function BusinessOverviewPage() {
           border-radius: 4px;
         }
 
-        /* ROI Section & Calculator */
-        .roi-section {
+        /* Cost calculator */
+        .cost-section {
           max-width: 1200px;
           margin: 0 auto;
           padding: 80px 24px;
@@ -865,7 +878,7 @@ export default function BusinessOverviewPage() {
           z-index: 10;
         }
 
-        .roi-calculator-grid {
+        .cost-calculator-grid {
           display: grid;
           grid-template-columns: 1fr 1fr;
           gap: 48px;
@@ -1027,33 +1040,6 @@ export default function BusinessOverviewPage() {
         .text-error { color: #ef4444; }
         .text-cyan { color: #06b6d4; }
         .text-success { color: #10b981; }
-
-        .roi-output-footer {
-          border-top: 1px solid rgba(255, 255, 255, 0.06);
-          padding-top: 20px;
-          display: flex;
-          justify-content: space-around;
-          text-align: center;
-        }
-
-        .roi-stat {
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-        }
-
-        .roi-label {
-          font-size: 0.75rem;
-          color: #64748b;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-          font-weight: 700;
-        }
-
-        .roi-val {
-          font-size: 1.4rem;
-          font-weight: 700;
-        }
 
         /* Operations Workflow Comparison */
         .workflow-section {
@@ -1320,7 +1306,7 @@ export default function BusinessOverviewPage() {
             grid-template-columns: 1fr;
           }
 
-          .roi-calculator-grid {
+          .cost-calculator-grid {
             grid-template-columns: 1fr;
             padding: 32px;
             gap: 36px;

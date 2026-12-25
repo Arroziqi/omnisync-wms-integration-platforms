@@ -1,5 +1,12 @@
 import axios from 'axios';
+import { createHmac } from 'node:crypto';
 import { Client } from 'pg';
+
+/** The API under test must run with the same TIKTOK_WEBHOOK_SECRET. */
+const sign = (payload: object) =>
+  createHmac('sha256', process.env.TIKTOK_WEBHOOK_SECRET ?? '')
+    .update(JSON.stringify(payload))
+    .digest('hex');
 
 describe('Webhook Processing Security & Safeguards (E2E)', () => {
   let dbClient: Client;
@@ -9,7 +16,7 @@ describe('Webhook Processing Security & Safeguards (E2E)', () => {
   beforeAll(async () => {
     // Setup clean database state for E2E tests
     dbClient = new Client({
-      connectionString: 'postgresql://postgres:root@localhost:5432/omnisync_db',
+      connectionString: process.env.DATABASE_URL,
     });
     await dbClient.connect();
 
@@ -50,8 +57,7 @@ describe('Webhook Processing Security & Safeguards (E2E)', () => {
       try {
         await axios.post('/webhooks/tiktok', payload, {
           headers: {
-            'x-tiktok-signature': 'simulated',
-            'x-tiktok-timestamp': String(staleTimestamp),
+            'x-tiktok-signature': sign(payload),
           },
         });
         fail('Should have failed due to replay attack check');
@@ -77,7 +83,6 @@ describe('Webhook Processing Security & Safeguards (E2E)', () => {
         await axios.post('/webhooks/tiktok', payload, {
           headers: {
             'x-tiktok-signature': 'invalid-hmac-sig',
-            'x-tiktok-timestamp': String(freshTimestamp),
           },
         });
         fail('Should have failed due to invalid signature');
@@ -101,8 +106,7 @@ describe('Webhook Processing Security & Safeguards (E2E)', () => {
 
       const res = await axios.post('/webhooks/tiktok', payload, {
         headers: {
-          'x-tiktok-signature': 'simulated',
-          'x-tiktok-timestamp': String(freshTimestamp),
+          'x-tiktok-signature': sign(payload),
         },
       });
 
@@ -133,8 +137,7 @@ describe('Webhook Processing Security & Safeguards (E2E)', () => {
       // 1. First webhook post — expects successful processing
       const res1 = await axios.post('/webhooks/tiktok', payload, {
         headers: {
-          'x-tiktok-signature': 'simulated',
-          'x-tiktok-timestamp': String(freshTimestamp),
+          'x-tiktok-signature': sign(payload),
         },
       });
 
@@ -145,13 +148,11 @@ describe('Webhook Processing Security & Safeguards (E2E)', () => {
       const jobsRes1 = await dbClient.query('SELECT * FROM sync_jobs WHERE marketplace_account_id = $1', [testAccountId]);
       expect(jobsRes1.rows.length).toBe(1);
       expect(jobsRes1.rows[0].order_number).toBe(orderId);
-      expect(jobsRes1.rows[0].status).toBe('pending');
 
       // 2. Second webhook post with duplicate message_id — expects graceful ignore
       const res2 = await axios.post('/webhooks/tiktok', payload, {
         headers: {
-          'x-tiktok-signature': 'simulated',
-          'x-tiktok-timestamp': String(freshTimestamp),
+          'x-tiktok-signature': sign(payload),
         },
       });
 

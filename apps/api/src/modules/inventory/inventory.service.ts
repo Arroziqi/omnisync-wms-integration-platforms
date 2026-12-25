@@ -9,7 +9,7 @@ import { CreateWarehouseDto } from './dto/create-warehouse.dto';
 import { UpdateWarehouseDto } from './dto/update-warehouse.dto';
 import { AdjustInventoryDto } from './dto/adjust-inventory.dto';
 import { TransferInventoryDto } from './dto/transfer-inventory.dto';
-import { InventorySyncQueueService } from './inventory-sync-queue.service';
+import { ListingSyncQueueService } from '../listing-sync/listing-sync-queue.service';
 
 @Injectable()
 export class InventoryService {
@@ -24,7 +24,7 @@ export class InventoryService {
     private readonly movementRepo: Repository<InventoryMovementEntity>,
     @InjectRepository(ProductVariantEntity)
     private readonly variantRepo: Repository<ProductVariantEntity>,
-    private readonly syncQueue: InventorySyncQueueService,
+    private readonly listingQueue: ListingSyncQueueService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -170,9 +170,10 @@ export class InventoryService {
     }
 
     // Run within a transaction to maintain audit and level consistency
-    return this.dataSource.transaction(async (manager) => {
+    const savedInventory = await this.dataSource.transaction(async (manager) => {
       let inventory = await manager.findOne(InventoryEntity, {
         where: { warehouseId: dto.warehouseId, variantId: dto.variantId },
+        lock: { mode: 'pessimistic_write' },
       });
 
       const previousQuantity = inventory ? inventory.quantity : 0;
@@ -203,7 +204,7 @@ export class InventoryService {
         inventory.available = newQuantity - inventory.reserved;
       }
 
-      const savedInventory = await manager.save(InventoryEntity, inventory);
+      const saved = await manager.save(InventoryEntity, inventory);
 
       // Create and save movement audit log
       const movement = manager.create(InventoryMovementEntity, {
@@ -220,11 +221,12 @@ export class InventoryService {
 
       await manager.save(InventoryMovementEntity, movement);
 
-      // Dispatch background sync task
-      this.syncQueue.addSyncJob(dto.variantId);
-
-      return savedInventory;
+      return saved;
     });
+
+    // Only after the commit, so the job reads the new stock
+    await this.listingQueue.enqueueForVariants([dto.variantId]);
+    return savedInventory;
   }
 
   /**
@@ -250,10 +252,11 @@ export class InventoryService {
       throw new NotFoundException(`Variant with ID ${dto.variantId} not found.`);
     }
 
-    return this.dataSource.transaction(async (manager) => {
+    const result = await this.dataSource.transaction(async (manager) => {
       // 1. Source warehouse deduction
       const fromInventory = await manager.findOne(InventoryEntity, {
         where: { warehouseId: dto.fromWarehouseId, variantId: dto.variantId },
+        lock: { mode: 'pessimistic_write' },
       });
 
       if (!fromInventory || fromInventory.available < dto.quantity) {
@@ -286,6 +289,7 @@ export class InventoryService {
       // 2. Destination warehouse receipt
       let toInventory = await manager.findOne(InventoryEntity, {
         where: { warehouseId: dto.toWarehouseId, variantId: dto.variantId },
+        lock: { mode: 'pessimistic_write' },
       });
 
       const toPrevQty = toInventory ? toInventory.quantity : 0;
@@ -319,14 +323,14 @@ export class InventoryService {
       });
       await manager.save(InventoryMovementEntity, inMovement);
 
-      // Dispatch background sync task for the updated variant stock
-      this.syncQueue.addSyncJob(dto.variantId);
-
       return {
         success: true,
         message: `Successfully transferred ${dto.quantity} items of variant "${variant.variantSku}".`,
       };
     });
+
+    await this.listingQueue.enqueueForVariants([dto.variantId]);
+    return result;
   }
 
   /**

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import { apiFetch, isDemoMode } from '../../../lib/api-client';
 
 interface MarketplaceAccount {
   id: string;
@@ -13,8 +14,13 @@ interface MarketplaceAccount {
   createdAt: string;
 }
 
+const CONNECTORS = [
+  { key: 'tiktok', name: 'TikTok Shop' },
+  { key: 'shopee', name: 'Shopee' },
+  { key: 'lazada', name: 'Lazada' },
+];
+
 function IntegrationsContent() {
-  const _router = useRouter();
   const searchParams = useSearchParams();
   const [accounts, setAccounts] = useState<MarketplaceAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -31,13 +37,7 @@ function IntegrationsContent() {
   // Fetch all connected accounts
   const fetchAccounts = async () => {
     try {
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-      const response = await fetch(`${apiBase}/api/v1/marketplace-accounts`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
+      const response = await apiFetch('/marketplace-accounts');
 
       if (!response.ok) {
         throw new Error('Failed to retrieve connected accounts');
@@ -80,14 +80,8 @@ function IntegrationsContent() {
     try {
       setError('');
       setSuccessMsg('');
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-      const response = await fetch(`${apiBase}/api/v1/marketplace-accounts/connect`, {
+      const response = await apiFetch('/marketplace-accounts/connect', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
         body: JSON.stringify({ marketplace }),
       });
 
@@ -112,13 +106,7 @@ function IntegrationsContent() {
     try {
       setError('');
       setSuccessMsg('');
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-      const response = await fetch(`${apiBase}/api/v1/marketplace-accounts/${id}/health`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
+      const response = await apiFetch(`/marketplace-accounts/${id}/health`);
 
       const data = await response.json();
       if (!response.ok) {
@@ -140,13 +128,8 @@ function IntegrationsContent() {
     try {
       setError('');
       setSuccessMsg('');
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-      const response = await fetch(`${apiBase}/api/v1/marketplace-accounts/${id}/refresh-token`, {
+      const response = await apiFetch(`/marketplace-accounts/${id}/refresh-token`, {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
       });
 
       if (!response.ok) {
@@ -171,20 +154,15 @@ function IntegrationsContent() {
     try {
       setError('');
       setSuccessMsg('');
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-      const response = await fetch(`${apiBase}/api/v1/marketplace-accounts/${id}`, {
+      const response = await apiFetch(`/marketplace-accounts/${id}`, {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
       });
 
       if (!response.ok) {
         throw new Error('Disconnect request rejected by server.');
       }
 
-      setSuccessMsg('Marketplace connection disconnected and soft-deleted securely.');
+      setSuccessMsg('Marketplace connection disconnected.');
       await fetchAccounts();
     } catch (err: any) {
       setError(err.message || 'Failed to disconnect channel connection.');
@@ -199,13 +177,8 @@ function IntegrationsContent() {
     try {
       setError('');
       setSuccessMsg('');
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-      const response = await fetch(`${apiBase}/api/v1/marketplace-accounts/health-check`, {
+      const response = await apiFetch('/marketplace-accounts/health-check', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
       });
 
       const data = await response.json();
@@ -228,13 +201,8 @@ function IntegrationsContent() {
     try {
       setError('');
       setSuccessMsg('');
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-      const response = await fetch(`${apiBase}/api/v1/marketplace-accounts/check-expirations`, {
+      const response = await apiFetch('/marketplace-accounts/check-expirations', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
       });
 
       const data = await response.json();
@@ -334,42 +302,39 @@ function IntegrationsContent() {
           {/* Connector hubs */}
           <div className="glass-card panel-card">
             <h3 className="panel-heading gradient-text">Connect New Channel</h3>
-            <p className="panel-subheading">Integrate and synchronize another WMS store connection securely</p>
+            <p className="panel-subheading">Order and stock sync runs against the mock marketplace, not live store APIs</p>
             
+            {isDemoMode && (
+              <p className="demo-connect-note" role="note">
+                Connecting a store is switched off here. It needs the API and an OAuth redirect to the
+                marketplace, and this demo runs only in your browser. The stores shown are sample data.
+              </p>
+            )}
+
             <div className="connectors-list">
-              <div className="connector-btn tiktok-theme" onClick={() => handleConnect('tiktok')}>
-                <div className="brand-logo bg-tiktok">T</div>
-                <div className="brand-info">
-                  <span className="brand-name">TikTok Shop</span>
-                  <span className="brand-status">API v2.0 Ready</span>
-                </div>
-                <span className="connect-link">Connect &rarr;</span>
-              </div>
-
-              <div className="connector-btn shopee-theme disabled-connector" style={{ opacity: 0.6, cursor: 'not-allowed' }}>
-                <div className="brand-logo bg-shopee" style={{ filter: 'grayscale(100%)' }}>S</div>
-                <div className="brand-info">
-                  <span className="brand-name">Shopee</span>
-                  <span className="brand-status">Open Platform API</span>
-                </div>
-                <span className="connect-link text-warning" style={{ fontSize: '0.8rem' }}>Under Maintenance</span>
-              </div>
-
-              <div className="connector-btn lazada-theme disabled-connector" style={{ opacity: 0.6, cursor: 'not-allowed' }}>
-                <div className="brand-logo bg-lazada" style={{ filter: 'grayscale(100%)' }}>L</div>
-                <div className="brand-info">
-                  <span className="brand-name">Lazada</span>
-                  <span className="brand-status">Seller Center REST</span>
-                </div>
-                <span className="connect-link text-warning" style={{ fontSize: '0.8rem' }}>Under Maintenance</span>
-              </div>
+              {CONNECTORS.map(({ key, name }) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`connector-btn ${key}-theme`}
+                  onClick={() => handleConnect(key)}
+                  disabled={isDemoMode}
+                >
+                  <div className={`brand-logo bg-${key}`}>{name.charAt(0)}</div>
+                  <div className="brand-info">
+                    <span className="brand-name">{name}</span>
+                    <span className="brand-status">OAuth only for live stores</span>
+                  </div>
+                  <span className="connect-link">{isDemoMode ? 'Not in demo' : <>Connect &rarr;</>}</span>
+                </button>
+              ))}
             </div>
           </div>
 
           {/* Diagnostic utilities */}
           <div className="glass-card panel-card console-panel">
             <h3 className="panel-heading gradient-text">Diagnostics Console</h3>
-            <p className="panel-subheading">Execute system-wide backend checks manually</p>
+            <p className="panel-subheading">Check every connected store now</p>
             <div className="bulk-actions">
               <button 
                 className="btn-secondary btn-console" 
@@ -503,7 +468,7 @@ function IntegrationsContent() {
                         <button 
                           className="btn-action btn-health" 
                           onClick={() => handleCheckHealth(acc.id)}
-                          disabled={actionLoading[acc.id] !== null}
+                          disabled={!!actionLoading[acc.id]}
                           title="Diagnostics connection check"
                         >
                           {actionLoading[acc.id] === 'health' ? (
@@ -521,7 +486,7 @@ function IntegrationsContent() {
                         <button 
                           className="btn-action btn-refresh" 
                           onClick={() => handleRefreshToken(acc.id)}
-                          disabled={actionLoading[acc.id] !== null}
+                          disabled={!!actionLoading[acc.id]}
                           title="Rotate tokens manually"
                         >
                           {actionLoading[acc.id] === 'refresh' ? (
@@ -539,7 +504,7 @@ function IntegrationsContent() {
                         <button 
                           className="btn-action btn-delete" 
                           onClick={() => setConfirmDeleteId(acc.id)}
-                          disabled={actionLoading[acc.id] !== null}
+                          disabled={!!actionLoading[acc.id]}
                           title="Disconnect marketplace store"
                         >
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="act-icon">
@@ -570,11 +535,11 @@ function IntegrationsContent() {
               <h3>Disconnect Channel?</h3>
             </div>
             <p className="modal-body">
-              Are you sure you want to disconnect this marketplace store? This will immediately revoke active sync jobs and soft-delete the store connection securely from OmniSync.
+              Are you sure you want to disconnect this marketplace store? OmniSync will stop syncing it and hide it from this list.
             </p>
             <div className="modal-footer">
               <button className="btn-secondary" onClick={() => setConfirmDeleteId(null)}>Cancel</button>
-              <button className="btn-danger" onClick={handleConfirmDisconnect}>Secure Disconnect</button>
+              <button className="btn-danger" onClick={handleConfirmDisconnect}>Disconnect</button>
             </div>
           </div>
         </div>
@@ -764,6 +729,10 @@ function IntegrationsContent() {
           line-height: 1.4;
         }
 
+        .panel-header-row .panel-subheading {
+          margin-top: 2px;
+        }
+
         /* --- Connector Buttons --- */
         .connectors-list {
           display: flex;
@@ -771,9 +740,24 @@ function IntegrationsContent() {
           gap: 12px;
         }
 
+        .demo-connect-note {
+          margin-bottom: 16px;
+          padding: 12px 14px;
+          border-radius: var(--radius-md);
+          background: rgba(245, 158, 11, 0.08);
+          border: 1px solid rgba(245, 158, 11, 0.25);
+          color: #fcd34d;
+          font-size: 0.85rem;
+          line-height: 1.5;
+        }
+
         .connector-btn {
           display: flex;
           align-items: center;
+          width: 100%;
+          color: inherit;
+          font: inherit;
+          text-align: left;
           padding: 14px 18px;
           border-radius: var(--radius-md);
           background: rgba(255, 255, 255, 0.02);
@@ -794,7 +778,12 @@ function IntegrationsContent() {
           transition: all 0.2s;
         }
 
-        .connector-btn:hover {
+        .connector-btn:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+
+        .connector-btn:hover:not(:disabled) {
           background: rgba(255, 255, 255, 0.04);
           transform: translateX(4px);
         }

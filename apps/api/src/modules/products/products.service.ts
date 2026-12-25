@@ -13,7 +13,7 @@ import { UpdateProductDto } from './dto/update-product.dto';
 import { CreateProductVariantDto } from './dto/create-variant.dto';
 import { UpdateProductVariantDto } from './dto/update-variant.dto';
 import { ConnectMarketplaceProductDto } from './dto/connect-marketplace-product.dto';
-import { ProductSyncQueueService } from './product-sync-queue.service';
+import { ListingSyncQueueService } from '../listing-sync/listing-sync-queue.service';
 
 @Injectable()
 export class ProductsService {
@@ -24,7 +24,7 @@ export class ProductsService {
     private readonly variantRepo: Repository<ProductVariantEntity>,
     @InjectRepository(MarketplaceProductEntity)
     private readonly mappingRepo: Repository<MarketplaceProductEntity>,
-    private readonly syncQueue: ProductSyncQueueService,
+    private readonly listingQueue: ListingSyncQueueService,
   ) {}
 
   /**
@@ -249,8 +249,7 @@ export class ProductsService {
 
     const savedMapping = await this.mappingRepo.save(mapping);
 
-    // Dispatch background sync job to fetch/push details
-    this.syncQueue.addSyncJob(dto.productId, dto.marketplaceAccountId);
+    await this.listingQueue.enqueueForProduct(dto.productId);
 
     return savedMapping;
   }
@@ -259,19 +258,7 @@ export class ProductsService {
    * Triggers manual synchronization for a product across all its active marketplace channels.
    */
   async triggerProductSync(productId: string): Promise<void> {
-    const product = await this.findOne(productId);
-    
-    if (!product.mappings || product.mappings.length === 0) {
-      return;
-    }
-
-    for (const mapping of product.mappings) {
-      // Mark as pending update in the DB
-      mapping.syncStatus = SyncStatus.PENDING;
-      await this.mappingRepo.save(mapping);
-
-      // Publish to async processor queue
-      this.syncQueue.addSyncJob(product.id, mapping.marketplaceAccountId);
-    }
+    await this.findOne(productId); // 404 for unknown products
+    await this.listingQueue.enqueueForProduct(productId);
   }
 }

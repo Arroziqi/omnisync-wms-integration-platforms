@@ -2,63 +2,45 @@ import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ORDER_SYNC_QUEUE, ORDER_SYNC_DLQ } from './queue.constants';
-import { ApiQuotaManagerService } from './api-quota-manager.service';
-import { QueueMonitoringService } from './queue-monitoring.service';
-import { QueueMonitoringController } from './queue-monitoring.controller';
-import { SyncJobEntity } from '../../database/entities/sync-job.entity';
 import { FailedJobEntity } from '../../database/entities/failed-job.entity';
+import { SyncJobEntity } from '../../database/entities/sync-job.entity';
 import { AuthModule } from '../auth/auth.module';
+import { NotificationModule } from '../notifications/notification.module';
+import { ApiQuotaManagerService } from './api-quota-manager.service';
+import { QueueMonitoringController } from './queue-monitoring.controller';
+import { QueueMonitoringService } from './queue-monitoring.service';
+import { SYNC_QUEUES } from './queue.constants';
+import { SyncJobDispatcher } from './sync-job-dispatcher.service';
+import { SyncJobLifecycle } from './sync-job-lifecycle.service';
 
-/**
- * QueueModule
- *
- * Global BullMQ queue infrastructure module. Responsibilities:
- *  - Registers BullMQ with Redis via ConfigService
- *  - Declares the ORDER_SYNC_QUEUE and ORDER_SYNC_DLQ
- *  - Provides ApiQuotaManagerService for rate limiting
- *  - Provides QueueMonitoringService + controller for operational visibility
- *
- * Imported by AppModule. The ORDER_SYNC_QUEUE registration is exported
- * so OrdersModule can inject the Queue for job dispatch.
- */
+/** BullMQ setup plus the parts all sync workers share. */
 @Module({
   imports: [
-    // BullMQ connection — wired to Redis via ConfigService
     BullModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
+        prefix: config.get<string>('QUEUE_PREFIX', 'omnisync'),
         connection: {
           host: config.get<string>('REDIS_HOST', 'localhost'),
-          port: config.get<number>('REDIS_PORT', 6379),
+          port: Number(config.get('REDIS_PORT', 6379)),
           password: config.get<string>('REDIS_PASSWORD') || undefined,
-        },
-        defaultJobOptions: {
-          removeOnComplete: { count: 500 },
-          removeOnFail: false,
         },
       }),
     }),
-
-    // Register named queues
-    BullModule.registerQueue(
-      { name: ORDER_SYNC_QUEUE },
-      { name: ORDER_SYNC_DLQ },
-    ),
-
-    // Entity access for monitoring service
+    BullModule.registerQueue(...SYNC_QUEUES.map((name) => ({ name }))),
     TypeOrmModule.forFeature([SyncJobEntity, FailedJobEntity]),
-
     AuthModule,
+    NotificationModule,
   ],
   controllers: [QueueMonitoringController],
-  providers: [ApiQuotaManagerService, QueueMonitoringService],
+  providers: [ApiQuotaManagerService, QueueMonitoringService, SyncJobDispatcher, SyncJobLifecycle],
   exports: [
-    // Export queue and services so other modules can inject them
     BullModule,
     ApiQuotaManagerService,
     QueueMonitoringService,
+    SyncJobDispatcher,
+    SyncJobLifecycle,
   ],
 })
 export class QueueModule {}

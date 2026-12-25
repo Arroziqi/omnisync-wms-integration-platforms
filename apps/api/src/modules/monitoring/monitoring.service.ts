@@ -266,7 +266,7 @@ export class MonitoringService {
           order: { completedAt: 'DESC' },
         });
 
-        const { _accessToken, _refreshToken, ...publicFields } = acc as any;
+        const { accessToken: _accessToken, refreshToken: _refreshToken, ...publicFields } = acc;
         return {
           ...publicFields,
           orderCount,

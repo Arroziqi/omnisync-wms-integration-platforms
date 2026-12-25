@@ -67,21 +67,19 @@
         "jestConfig": "apps/api/jest.config.ts"
       }
     },
-    "migration": {
-      "executor": "nx:run-commands",
+    "test-integration": {
+      "executor": "@nx/jest:jest",
+      "cache": false,
       "options": {
-        "command": "echo 'Schema is automatically synchronized in development mode (synchronize: true). No manual migrations needed.'"
-      },
-      "configurations": {
-        "run": {
-          "command": "echo 'Schema is automatically synchronized in development mode (synchronize: true). No manual migrations needed.'"
-        }
+        "jestConfig": "apps/api/jest.integration.config.ts",
+        "runInBand": true
       }
     },
     "seed": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "npx ts-node -r dotenv/config apps/api/src/database/seed-admin.ts"
+        "command": "ts-node -T -r tsconfig-paths/register apps/api/src/database/seed.ts",
+        "env": { "TS_NODE_PROJECT": "apps/api/tsconfig.app.json", "TS_NODE_BASEURL": "../.." }
       }
     }
   },

@@ -1,0 +1,25 @@
+{
+  "name": "mock-marketplace",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/mock-marketplace/src",
+  "projectType": "library",
+  "tags": [],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/packages/mock-marketplace",
+        "main": "packages/mock-marketplace/src/index.ts",
+        "tsConfig": "packages/mock-marketplace/tsconfig.lib.json"
+      }
+    },
+    "serve": {
+      "continuous": true,
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "ts-node -T -P packages/mock-marketplace/tsconfig.lib.json packages/mock-marketplace/src/main.ts"
+      }
+    }
+  }
+}

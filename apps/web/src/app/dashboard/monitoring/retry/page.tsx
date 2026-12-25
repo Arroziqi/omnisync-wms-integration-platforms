@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from 'react';
+import { apiFetch } from '../../../../lib/api-client';
 
 interface FailureRecord {
   id: string;
@@ -35,18 +36,15 @@ export default function RetryManagerPage() {
   const [bulkRetrying, setBulkRetrying] = useState(false);
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
 
-  const api = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-  const token = () => localStorage.getItem('access_token');
-
   const fetchFailures = useCallback(async (p = 1, q = '') => {
     setLoading(true);
     try {
       const params = new URLSearchParams({ page: String(p), limit: '10' });
       if (q) params.set('search', q);
-      const res = await fetch(`${api}/api/v1/orders/failed?${params}`, { headers: { Authorization: `Bearer ${token()}` } });
+      const res = await apiFetch(`/orders/failed?${params}`);
       if (res.ok) setPage(await res.json());
     } finally { setLoading(false); }
-  }, [api]);
+  }, []);
 
   useEffect(() => { fetchFailures(currentPage, search); }, [fetchFailures, currentPage, search]);
 
@@ -55,7 +53,7 @@ export default function RetryManagerPage() {
   const handleRetry = async (id: string, orderNumber: string) => {
     setActionInProgress(id);
     try {
-      const res = await fetch(`${api}/api/v1/orders/failed/${id}/resync`, { method: 'POST', headers: { Authorization: `Bearer ${token()}` } });
+      const res = await apiFetch(`/orders/failed/${id}/resync`, { method: 'POST' });
       const d = await res.json();
       showToast(d.message || `Retry queued for ${orderNumber}`);
       setTimeout(() => fetchFailures(currentPage, search), 1500);
@@ -65,7 +63,7 @@ export default function RetryManagerPage() {
   const handleBulkRetry = async () => {
     setBulkRetrying(true);
     try {
-      const res = await fetch(`${api}/api/v1/orders/failed/resync-all`, { method: 'POST', headers: { Authorization: `Bearer ${token()}` } });
+      const res = await apiFetch('/orders/failed/bulk-resync', { method: 'POST' });
       const d = await res.json();
       showToast(d.message || 'Bulk retry enqueued');
       setTimeout(() => fetchFailures(currentPage, search), 1500);

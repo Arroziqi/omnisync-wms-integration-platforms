@@ -1,13 +1,8 @@
-/**
- * BullMQ queue name constants.
- * All queue names are defined here to avoid magic strings scattered across the codebase.
- */
-
-/** Primary order synchronisation queue */
+/** Pulls orders from a marketplace into the WMS. */
 export const ORDER_SYNC_QUEUE = 'order-sync';
 
-/** Dead Letter Queue — receives jobs that have exhausted all retry attempts */
-export const ORDER_SYNC_DLQ = 'order-sync-dlq';
+/** Pushes product details, prices and stock to a marketplace listing. */
+export const LISTING_SYNC_QUEUE = 'listing-sync';
 
-/** BullMQ job name used for order sync jobs */
-export const ORDER_SYNC_JOB = 'sync-order';
+export const SYNC_QUEUES = [ORDER_SYNC_QUEUE, LISTING_SYNC_QUEUE] as const;
+export type SyncQueueName = (typeof SYNC_QUEUES)[number];

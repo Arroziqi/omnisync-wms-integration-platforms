@@ -23,6 +23,7 @@ describe('OrdersService', () => {
       findOne: jest.fn(),
       create: jest.fn(),
       save: jest.fn(),
+      update: jest.fn(),
       remove: jest.fn(),
       createQueryBuilder: jest.fn(() => ({
         leftJoinAndSelect: jest.fn().mockReturnThis(),
@@ -124,6 +125,28 @@ describe('OrdersService', () => {
     });
   });
 
+  describe('syncAllAccounts', () => {
+    const stores = ['a', 'b', 'c'].map((id) => ({ id, status: 'active' })) as any[];
+
+    it('still queues the other stores when one was removed meanwhile', async () => {
+      accountRepo.find.mockResolvedValue(stores);
+      syncQueue.addSyncJob
+        .mockResolvedValueOnce('job-a')
+        .mockRejectedValueOnce(new NotFoundException())
+        .mockResolvedValueOnce('job-c');
+
+      const result = await service.syncAllAccounts();
+      expect(syncQueue.addSyncJob).toHaveBeenCalledWith('c');
+      expect(result.message).toContain('for 2 channels');
+    });
+
+    it('reports an unavailable queue', async () => {
+      accountRepo.find.mockResolvedValue(stores);
+      syncQueue.addSyncJob.mockRejectedValueOnce(new Error('queue down'));
+      await expect(service.syncAllAccounts()).rejects.toThrow('queue down');
+    });
+  });
+
   describe('resyncFailedOrder', () => {
     it('should trigger enqueue retry and return success', async () => {
       const failure = {
@@ -138,10 +161,22 @@ describe('OrdersService', () => {
 
       const result = await service.resyncFailedOrder('fail_id');
       expect(result.success).toBe(true);
-      expect(failure.status).toBe(SyncFailureStatus.RETRYING);
-      expect(failure.retryCount).toBe(1);
-      expect(failureRepo.save).toHaveBeenCalledWith(failure);
+      expect(failureRepo.update).toHaveBeenCalledWith(
+        { id: 'fail_id' },
+        { status: SyncFailureStatus.RETRYING, retryCount: 1 },
+      );
       expect(syncQueue.addSyncJob).toHaveBeenCalledWith('acc_1', 'ORD-FAIL-001');
+    });
+
+    it('keeps the order on the failed list when the job cannot be queued', async () => {
+      failureRepo.findOne.mockResolvedValue({ id: 'fail_id', retryCount: 0 } as any);
+      syncQueue.addSyncJob.mockRejectedValueOnce(new Error('queue down'));
+
+      await expect(service.resyncFailedOrder('fail_id')).rejects.toThrow('queue down');
+      expect(failureRepo.update).toHaveBeenLastCalledWith(
+        { id: 'fail_id' },
+        { status: SyncFailureStatus.FAILED },
+      );
     });
 
     it('should throw NotFoundException if log not found', async () => {
@@ -161,11 +196,10 @@ describe('OrdersService', () => {
 
       const result = await service.bulkResyncFailed();
       expect(result.success).toBe(true);
-      expect(failedList[0].status).toBe(SyncFailureStatus.RETRYING);
-      expect(failedList[1].status).toBe(SyncFailureStatus.RETRYING);
-      expect(failedList[0].retryCount).toBe(1);
-      expect(failedList[1].retryCount).toBe(2);
-      expect(failureRepo.save).toHaveBeenCalledTimes(2);
+      expect(failureRepo.update).toHaveBeenCalledWith(
+        { id: 'f2' },
+        { status: SyncFailureStatus.RETRYING, retryCount: 2 },
+      );
       expect(syncQueue.addSyncJob).toHaveBeenCalledTimes(2);
     });
 

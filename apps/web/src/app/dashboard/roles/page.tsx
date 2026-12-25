@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
+import { apiFetch } from '../../../lib/api-client';
 
 interface Role {
   id: string;
@@ -32,12 +33,9 @@ export default function RolesPermissionsPage() {
 
   const fetchRolesAndPermissions = async () => {
     try {
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-
       const [rolesRes, permsRes] = await Promise.all([
-        fetch(`${apiBase}/api/v1/roles`, { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch(`${apiBase}/api/v1/roles/permissions`, { headers: { 'Authorization': `Bearer ${token}` } })
+        apiFetch('/roles'),
+        apiFetch('/roles/permissions')
       ]);
 
       if (!rolesRes.ok || !permsRes.ok) {
@@ -63,12 +61,7 @@ export default function RolesPermissionsPage() {
   const fetchAssignedPermissions = async (roleId: string) => {
     if (!roleId) return;
     try {
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-
-      const res = await fetch(`${apiBase}/api/v1/roles/${roleId}/permissions`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await apiFetch(`/roles/${roleId}/permissions`);
 
       if (!res.ok) throw new Error('Failed to resolve role assignments');
 
@@ -113,15 +106,8 @@ export default function RolesPermissionsPage() {
     setSuccess('');
 
     try {
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-
-      const res = await fetch(`${apiBase}/api/v1/roles/${selectedRoleId}/permissions`, {
+      const res = await apiFetch(`/roles/${selectedRoleId}/permissions`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
         body: JSON.stringify({ permissionIds: selectedPermissionIds })
       });
 
@@ -141,15 +127,8 @@ export default function RolesPermissionsPage() {
     setError('');
 
     try {
-      const token = localStorage.getItem('access_token');
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-
-      const res = await fetch(`${apiBase}/api/v1/roles`, {
+      const res = await apiFetch('/roles', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
         body: JSON.stringify({ name: newRoleName, description: newRoleDesc })
       });
 

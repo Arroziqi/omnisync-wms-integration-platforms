@@ -12,7 +12,8 @@ import {
   HttpStatus,
   UseGuards,
 } from '@nestjs/common';
-import { Request } from 'express';
+import type { Request } from 'express';
+import { signWebhook } from '../marketplace/webhook-signature';
 import { WebhookService } from './webhook.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
@@ -33,15 +34,13 @@ export class WebhookController {
   async handleTikTokWebhook(
     @Req() req: RawBodyRequest<Request>,
     @Body() payload: Record<string, any>,
-    @Headers('x-tiktok-signature') signatureHeader: string,
-    @Headers('x-tiktok-timestamp') timestampHeader: string,
+    @Headers('x-tiktok-signature') signatureHeader: string | undefined,
   ) {
     const rawBody = req.rawBody?.toString('utf8') || JSON.stringify(payload);
     return this.webhookService.processWebhook({
       marketplace: 'tiktok',
       rawBody,
-      signatureHeader: signatureHeader || 'simulated',
-      timestampHeader,
+      signatureHeader,
       payload,
     });
   }
@@ -56,15 +55,13 @@ export class WebhookController {
   async handleShopeeWebhook(
     @Req() req: RawBodyRequest<Request>,
     @Body() payload: Record<string, any>,
-    @Headers('authorization') signatureHeader: string,
-    @Headers('x-shopee-timestamp') timestampHeader: string,
+    @Headers('authorization') signatureHeader: string | undefined,
   ) {
     const rawBody = req.rawBody?.toString('utf8') || JSON.stringify(payload);
     return this.webhookService.processWebhook({
       marketplace: 'shopee',
       rawBody,
-      signatureHeader: signatureHeader || 'simulated',
-      timestampHeader,
+      signatureHeader,
       payload,
     });
   }
@@ -79,15 +76,13 @@ export class WebhookController {
   async handleLazadaWebhook(
     @Req() req: RawBodyRequest<Request>,
     @Body() payload: Record<string, any>,
-    @Headers('x-lazada-signature') signatureHeader: string,
-    @Headers('x-lazada-timestamp') timestampHeader: string,
+    @Headers('x-lazada-signature') signatureHeader: string | undefined,
   ) {
     const rawBody = req.rawBody?.toString('utf8') || JSON.stringify(payload);
     return this.webhookService.processWebhook({
       marketplace: 'lazada',
       rawBody,
-      signatureHeader: signatureHeader || 'simulated',
-      timestampHeader,
+      signatureHeader,
       payload,
     });
   }
@@ -119,15 +114,18 @@ export class WebhookController {
       shop_id_str: String(sellerId),
       data: {
         order_id: orderNumber || `SIM-${Date.now()}`,
+        ordersn: orderNumber || `SIM-${Date.now()}`,
       },
       timestamp: Math.floor(Date.now() / 1000),
       message_id: `sim_${Date.now()}`,
     };
 
+    // Signed with the configured secret, so it passes the same checks as a real delivery.
+    const rawBody = JSON.stringify(simulatedPayload);
     return this.webhookService.processWebhook({
       marketplace,
-      rawBody: JSON.stringify(simulatedPayload),
-      signatureHeader: 'simulated',
+      rawBody,
+      signatureHeader: signWebhook(marketplace, rawBody),
       payload: simulatedPayload,
     });
   }

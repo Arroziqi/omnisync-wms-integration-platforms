@@ -30,6 +30,10 @@ export class FailedJobEntity {
   @Column({ name: 'bull_job_id', type: 'varchar', nullable: true })
   bullJobId: string | null;
 
+  /** Queue the job belongs to, needed to put it back */
+  @Column({ name: 'queue_name', type: 'varchar', default: 'order-sync' })
+  queueName: string;
+
   @Column({ name: 'sync_job_id', type: 'uuid', nullable: true })
   syncJobId: string | null;
 

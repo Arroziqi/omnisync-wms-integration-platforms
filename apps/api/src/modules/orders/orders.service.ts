@@ -107,7 +107,7 @@ export class OrdersService {
     this.logger.log(`Enqueuing manual resync for order ${order.orderNumber} (ID: ${id})`);
     
     // Add sync job specifically for this order
-    this.syncQueue.addSyncJob(order.marketplaceAccountId, order.orderNumber);
+    await this.syncQueue.addSyncJob(order.marketplaceAccountId, order.orderNumber);
 
     return {
       success: true,
@@ -132,13 +132,21 @@ export class OrdersService {
     }
 
     this.logger.log(`Triggering bulk order sync for ${activeAccounts.length} stores.`);
+    let queued = 0;
     for (const acc of activeAccounts) {
-      this.syncQueue.addSyncJob(acc.id);
+      try {
+        await this.syncQueue.addSyncJob(acc.id);
+        queued++;
+      } catch (err) {
+        // A store removed since the query above must not stop the others.
+        if (!(err instanceof NotFoundException)) throw err;
+        this.logger.warn(`Skipped store ${acc.id}: it was removed meanwhile`);
+      }
     }
 
     return {
       success: true,
-      message: `Successfully enqueued order synchronization for ${activeAccounts.length} channels.`,
+      message: `Successfully enqueued order synchronization for ${queued} channels.`,
     };
   }
 
@@ -200,13 +208,7 @@ export class OrdersService {
 
     this.logger.log(`Manual retry requested for failed Order ${failure.orderNumber} (ID: ${id})`);
     
-    // Set status to retrying and increment retry count
-    failure.status = SyncFailureStatus.RETRYING;
-    failure.retryCount += 1;
-    await this.failureRepo.save(failure);
-
-    // Enqueue
-    this.syncQueue.addSyncJob(failure.marketplaceAccountId, failure.orderNumber);
+    await this.retryFailure(failure);
 
     return {
       success: true,
@@ -232,16 +234,26 @@ export class OrdersService {
     this.logger.log(`Manual bulk retry requested for ${failures.length} failed orders.`);
 
     for (const failure of failures) {
-      failure.status = SyncFailureStatus.RETRYING;
-      failure.retryCount += 1;
-      await this.failureRepo.save(failure);
-
-      this.syncQueue.addSyncJob(failure.marketplaceAccountId, failure.orderNumber);
+      await this.retryFailure(failure);
     }
 
     return {
       success: true,
       message: `Successfully enqueued resync for ${failures.length} failed orders.`,
     };
+  }
+
+  private async retryFailure(failure: OrderSyncFailureEntity): Promise<void> {
+    const { id, marketplaceAccountId, orderNumber } = failure;
+    await this.failureRepo.update(
+      { id },
+      { status: SyncFailureStatus.RETRYING, retryCount: failure.retryCount + 1 },
+    );
+    try {
+      await this.syncQueue.addSyncJob(marketplaceAccountId, orderNumber);
+    } catch (err) {
+      await this.failureRepo.update({ id }, { status: SyncFailureStatus.FAILED });
+      throw err;
+    }
   }
 }

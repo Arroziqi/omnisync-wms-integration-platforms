@@ -5,5 +5,52 @@
   "projectType": "application",
   "tags": [],
   "// targets": "to see all targets run: nx show project web --web",
-  "targets": {}
+  "targets": {
+    "build": {
+      "inputs": [
+        "default",
+        "^default",
+        {
+          "externalDependencies": [
+            "next"
+          ]
+        },
+        {
+          "dependentTasksOutputFiles": "**/*.d.ts",
+          "transitive": true
+        },
+        {
+          "env": "NEXT_PUBLIC_API_URL"
+        },
+        {
+          "env": "NEXT_PUBLIC_DEMO_MODE"
+        }
+      ]
+    },
+    "build-demo": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "^build"
+      ],
+      "cache": true,
+      "inputs": [
+        "default",
+        "^default",
+        {
+          "externalDependencies": [
+            "next"
+          ]
+        }
+      ],
+      "outputs": [
+        "{workspaceRoot}/apps/landing/public/demo"
+      ],
+      "options": {
+        "command": "node apps/web/scripts/build-demo.mjs"
+      },
+      "metadata": {
+        "description": "Static demo of the dashboard, written to apps/landing/public/demo"
+      }
+    }
+  }
 }

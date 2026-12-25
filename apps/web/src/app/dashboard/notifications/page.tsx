@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from 'react';
-
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
+import { apiFetch } from '../../../lib/api-client';
 
 type NotificationType = 'sync_failure' | 'webhook_failure' | 'dlq_alert' | 'system';
 type NotificationSeverity = 'info' | 'warning' | 'error' | 'critical';
@@ -40,6 +39,9 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   system:          'System',
 };
 
+/** Tells the layout to refresh the unread badge now instead of at its next poll. */
+const announceChange = () => window.dispatchEvent(new Event('notifications-changed'));
+
 function TimeAgo({ date }: { date: string }) {
   const diff = Date.now() - new Date(date).getTime();
   const mins = Math.floor(diff / 60000);
@@ -62,16 +64,13 @@ export default function NotificationsPage() {
 
   const fetchNotifications = useCallback(async () => {
     setLoading(true);
-    const token = localStorage.getItem('access_token');
     try {
       const params = new URLSearchParams({ page: String(page), limit: '20' });
       if (tab === 'unread') params.set('isRead', 'false');
       if (filterType) params.set('type', filterType);
       if (filterSeverity) params.set('severity', filterSeverity);
 
-      const res = await fetch(`${API_BASE}/api/v1/notifications?${params}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch(`/notifications?${params}`);
       if (!res.ok) throw new Error('Failed to fetch');
       const data: NotificationPage = await res.json();
       setNotifications(data.data);
@@ -86,31 +85,28 @@ export default function NotificationsPage() {
   useEffect(() => { fetchNotifications(); }, [fetchNotifications]);
 
   const handleMarkAsRead = async (id: string) => {
-    const token = localStorage.getItem('access_token');
-    await fetch(`${API_BASE}/api/v1/notifications/${id}/read`, {
+    await apiFetch(`/notifications/${id}/read`, {
       method: 'PATCH',
-      headers: { Authorization: `Bearer ${token}` },
     });
     setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n));
+    announceChange();
   };
 
   const handleDismiss = async (id: string) => {
-    const token = localStorage.getItem('access_token');
-    await fetch(`${API_BASE}/api/v1/notifications/${id}`, {
+    await apiFetch(`/notifications/${id}`, {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
     });
     setNotifications(prev => prev.filter(n => n.id !== id));
     setMeta(prev => ({ ...prev, total: Math.max(0, prev.total - 1) }));
+    announceChange();
   };
 
   const handleMarkAllRead = async () => {
     setMarkingAll(true);
-    const token = localStorage.getItem('access_token');
-    await fetch(`${API_BASE}/api/v1/notifications/read-all`, {
+    await apiFetch('/notifications/read-all', {
       method: 'PATCH',
-      headers: { Authorization: `Bearer ${token}` },
     });
+    announceChange();
     await fetchNotifications();
     setMarkingAll(false);
   };

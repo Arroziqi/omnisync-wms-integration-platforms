@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback } from 'react';
+import { Fragment, useEffect, useState, useCallback } from 'react';
+import { apiFetch } from '../../../lib/api-client';
 
 interface AuditLog {
   id: string;
@@ -36,20 +37,15 @@ export default function AuditLogsPage() {
   const [filterFrom, setFilterFrom] = useState('');
   const [filterTo, setFilterTo] = useState('');
 
-  const api = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-  const token = () => localStorage.getItem('access_token');
-
   const fetchActions = useCallback(async () => {
     try {
-      const res = await fetch(`${api}/api/v1/audit-logs/actions`, {
-        headers: { Authorization: `Bearer ${token()}` },
-      });
+      const res = await apiFetch('/audit-logs/actions');
       if (res.ok) {
         const d = await res.json();
         setActions(d.actions ?? []);
       }
     } catch { /* noop */ }
-  }, [api]);
+  }, []);
 
   const fetchLogs = useCallback(async (p = 1) => {
     setLoading(true);
@@ -61,12 +57,10 @@ export default function AuditLogsPage() {
       if (filterFrom) params.set('from', new Date(filterFrom).toISOString());
       if (filterTo) params.set('to', new Date(filterTo + 'T23:59:59').toISOString());
 
-      const res = await fetch(`${api}/api/v1/audit-logs?${params}`, {
-        headers: { Authorization: `Bearer ${token()}` },
-      });
+      const res = await apiFetch(`/audit-logs?${params}`);
       if (res.ok) setLogs(await res.json());
     } finally { setLoading(false); }
-  }, [api, search, filterAction, filterStatus, filterFrom, filterTo]);
+  }, [search, filterAction, filterStatus, filterFrom, filterTo]);
 
   useEffect(() => { fetchActions(); }, [fetchActions]);
   useEffect(() => { fetchLogs(currentPage); }, [fetchLogs, currentPage]);
@@ -110,7 +104,7 @@ export default function AuditLogsPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <div>
           <h2 style={{ fontSize: '1.5rem', fontWeight: 700, background: 'linear-gradient(135deg,#f8fafc 30%,#06b6d4)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.02em' }}>Audit Logs</h2>
-          <p style={{ fontSize: '0.85rem', color: '#64748b', marginTop: 4 }}>Persistent trail of all system activities — authentication, marketplace operations, order management</p>
+          <p style={{ fontSize: '0.85rem', color: '#64748b', marginTop: 4 }}>Sign-ins, user changes, marketplace connections and order syncs, with who did them</p>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           <button id="btn-refresh-audit" onClick={() => fetchLogs(currentPage)} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 10, background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)', color: '#6366f1', fontSize: '0.85rem', fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}>
@@ -223,8 +217,8 @@ export default function AuditLogsPage() {
                     const ac = actionColor(log.action);
                     const isExpanded = expanded === log.id;
                     return (
-                      <>
-                        <tr key={log.id} style={{ cursor: 'pointer' }} onClick={() => setExpanded(isExpanded ? null : log.id)}>
+                      <Fragment key={log.id}>
+                        <tr style={{ cursor: 'pointer' }} onClick={() => setExpanded(isExpanded ? null : log.id)}>
                           <td>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                               <span style={{ fontSize: '0.88rem', fontWeight: 500, color: '#e2e8f0' }}>{log.actorEmail ?? <span style={{ color: '#475569' }}>system</span>}</span>
@@ -259,7 +253,7 @@ export default function AuditLogsPage() {
                           </td>
                         </tr>
                         {isExpanded && (
-                          <tr key={`${log.id}-expanded`}>
+                          <tr>
                             <td colSpan={7} style={{ background: 'rgba(10,15,30,0.6)', padding: '16px 24px' }}>
                               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 16 }}>
                                 {log.errorMessage && (
@@ -288,7 +282,7 @@ export default function AuditLogsPage() {
                             </td>
                           </tr>
                         )}
-                      </>
+                      </Fragment>
                     );
                   })}
                 </tbody>

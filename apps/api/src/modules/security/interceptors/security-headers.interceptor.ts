@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
-import { Response } from 'express';
+import type { Response } from 'express';
 
 /**
  * Adds security-relevant response headers to every API response:

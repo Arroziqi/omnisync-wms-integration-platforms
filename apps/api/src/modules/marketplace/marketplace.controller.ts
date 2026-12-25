@@ -13,7 +13,7 @@ import {
   HttpStatus,
   Res,
 } from '@nestjs/common';
-import { Response } from 'express';
+import type { Response } from 'express';
 import { MarketplaceService } from './marketplace.service';
 import { ConnectMarketplaceDto } from './dto/connect-marketplace.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -64,7 +64,7 @@ export class MarketplaceController {
     @Query('state') state: string,
     @Res() res: Response,
   ) {
-    const frontendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
     try {
       if (!code || !state) {
         return res.redirect(

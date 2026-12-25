@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
+import { DemoBanner } from './demo-banner';
+import { apiFetch, isDemoMode, session } from '../../lib/api-client';
 
 export default function DashboardLayout({
   children,
@@ -21,8 +23,7 @@ export default function DashboardLayout({
   };
 
   useEffect(() => {
-    const token = localStorage.getItem('access_token');
-    if (!token) {
+    if (!session.isSignedIn()) {
       router.replace('/login');
       return;
     }
@@ -30,12 +31,7 @@ export default function DashboardLayout({
     // Fetch user details
     const fetchUser = async () => {
       try {
-        const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-        const response = await fetch(`${apiBase}/api/v1/auth/me`, {
-          headers: {
-            'Authorization': `Bearer ${token}`
-          }
-        });
+        const response = await apiFetch('/auth/me');
 
         if (!response.ok) {
           throw new Error('Session expired');
@@ -45,8 +41,7 @@ export default function DashboardLayout({
         setUser(data);
       } catch (_err) {
         // Clear expired auth and redirect
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
+        session.clear();
         router.replace('/login');
       } finally {
         setLoading(false);
@@ -59,13 +54,9 @@ export default function DashboardLayout({
   // Poll unread notification count every 30 seconds
   useEffect(() => {
     const fetchUnread = async () => {
-      const token = localStorage.getItem('access_token');
-      if (!token) return;
+      if (!session.isSignedIn()) return;
       try {
-        const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-        const res = await fetch(`${apiBase}/api/v1/notifications/unread-count`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await apiFetch('/notifications/unread-count');
         if (res.ok) {
           const data = await res.json();
           setUnreadCount(data.count ?? 0);
@@ -74,22 +65,26 @@ export default function DashboardLayout({
     };
     fetchUnread();
     const interval = setInterval(fetchUnread, 30000);
-    return () => clearInterval(interval);
+    window.addEventListener('notifications-changed', fetchUnread);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('notifications-changed', fetchUnread);
+    };
   }, []);
 
   const handleLogout = async () => {
-    const token = localStorage.getItem('access_token');
-    const refreshToken = localStorage.getItem('refresh_token');
+    if (isDemoMode) {
+      // There is no session to end: go back to the site that hosts the demo.
+      window.location.assign('/');
+      return;
+    }
 
-    if (token && refreshToken) {
+    const refreshToken = session.refreshToken();
+
+    if (session.isSignedIn() && refreshToken) {
       try {
-        const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-        await fetch(`${apiBase}/api/v1/auth/logout`, {
+        await apiFetch('/auth/logout', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
           body: JSON.stringify({ refresh_token: refreshToken })
         });
       } catch (err) {
@@ -97,8 +92,7 @@ export default function DashboardLayout({
       }
     }
 
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
+    session.clear();
     router.replace('/login');
   };
 
@@ -292,6 +286,8 @@ export default function DashboardLayout({
   ];
 
   return (
+    <div className={isDemoMode ? 'demo-shell' : undefined}>
+    {isDemoMode && <DemoBanner />}
     <div className="dashboard-container">
       {/* Sidebar */}
       <aside className="sidebar glass-card">
@@ -375,7 +371,7 @@ export default function DashboardLayout({
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
             </svg>
-            <span>Log Out</span>
+            <span>{isDemoMode ? 'Exit demo' : 'Log Out'}</span>
           </button>
         </div>
       </aside>
@@ -437,7 +433,7 @@ export default function DashboardLayout({
       <style jsx global>{`
         .dashboard-container {
           display: flex;
-          min-height: 100vh;
+          min-height: calc(100vh - var(--demo-banner-height, 0px));
           background-color: #060913;
           background-image: 
             radial-gradient(circle at 10% 20%, rgba(99, 102, 241, 0.05) 0%, transparent 40%),
@@ -456,7 +452,7 @@ export default function DashboardLayout({
           background: rgba(10, 15, 30, 0.7);
           border: 1px solid rgba(255, 255, 255, 0.05);
           flex-shrink: 0;
-          height: calc(100vh - 40px);
+          height: calc(100vh - 40px - var(--demo-banner-height, 0px));
           position: sticky;
           top: 20px;
         }
@@ -612,7 +608,7 @@ export default function DashboardLayout({
           flex-direction: column;
           flex-grow: 1;
           gap: 20px;
-          height: calc(100vh - 40px);
+          height: calc(100vh - 40px - var(--demo-banner-height, 0px));
           overflow-y: auto;
           padding-right: 4px;
         }
@@ -664,6 +660,7 @@ export default function DashboardLayout({
           display: flex;
           justify-content: space-between;
           align-items: center;
+          gap: 12px;
           padding: 16px 30px;
           border-radius: 20px;
           background: rgba(10, 15, 30, 0.5);
@@ -850,6 +847,7 @@ export default function DashboardLayout({
           }
         }
       `}</style>
+    </div>
     </div>
   );
 }

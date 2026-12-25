@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { apiFetch, session } from '../../lib/api-client';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -12,7 +13,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     // If already logged in, skip login
-    if (localStorage.getItem('access_token')) {
+    if (session.isSignedIn()) {
       router.replace('/dashboard');
     }
   }, [router]);
@@ -23,10 +24,8 @@ export default function LoginPage() {
     setError('');
 
     try {
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-      const response = await fetch(`${apiBase}/api/v1/auth/login`, {
+      const response = await apiFetch('/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
 
@@ -36,8 +35,7 @@ export default function LoginPage() {
         throw new Error(data.message || 'Invalid credentials. Please try again.');
       }
 
-      localStorage.setItem('access_token', data.access_token);
-      localStorage.setItem('refresh_token', data.refresh_token);
+      session.save(data);
 
       // Success animation delay
       setTimeout(() => {
@@ -65,7 +63,7 @@ export default function LoginPage() {
             <span className="logo-text">Omni<span>Sync</span></span>
           </div>
           <h1 className="gradient-text">Welcome back</h1>
-          <p className="subtitle">WMS Enterprise Integration Hub</p>
+          <p className="subtitle">Multi-channel WMS dashboard</p>
         </div>
 
         {error && (
@@ -123,7 +121,7 @@ export default function LoginPage() {
         </form>
 
         <div className="login-footer">
-          <p>Secure Enterprise-Grade Multi-Channel Integration</p>
+          <p>Orders, stock and listings across marketplaces</p>
         </div>
       </div>
 

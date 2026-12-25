@@ -1,17 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { IMarketplaceConnector } from '../interfaces/marketplace-connector.interface';
+import { MarketplaceApiError } from '../marketplace-api.error';
+import { OAuthOnlyConnector } from './oauth-only-connector';
 import { MarketplaceTokens } from '../interfaces/marketplace-tokens.interface';
 import * as crypto from 'crypto';
 import axios from 'axios';
 
 @Injectable()
-export class LazadaConnectorService implements IMarketplaceConnector {
+export class LazadaConnectorService extends OAuthOnlyConnector {
+  protected readonly displayName = 'Lazada';
   private readonly appKey: string;
   private readonly appSecret: string;
   private readonly baseUrl = 'https://api.lazada.com/rest';
 
   constructor(private readonly config: ConfigService) {
+    super();
     this.appKey = this.config.get<string>('LAZADA_APP_KEY') || '';
     this.appSecret = this.config.get<string>('LAZADA_APP_SECRET') || '';
   }
@@ -22,12 +25,7 @@ export class LazadaConnectorService implements IMarketplaceConnector {
   }
 
   async exchangeCodeForTokens(code: string): Promise<MarketplaceTokens> {
-    if (code === 'invalid-code') {
-      throw new Error('Lazada authorization failed: Invalid code');
-    }
-    if (this.appKey === 'your-lazada-app-key' || !this.appSecret || code.startsWith('mock-')) {
-      return this.simulateTokenExchange(code, 'lazada');
-    }
+    this.requireCredentials(this.appKey, this.appSecret);
 
     try {
       const apiPath = '/auth/token/create';
@@ -58,21 +56,16 @@ export class LazadaConnectorService implements IMarketplaceConnector {
         accessToken: access_token,
         refreshToken: refresh_token,
         expiresIn: expires_in || 2592000, // Lazada access tokens expire in 30 days
-        sellerId: account || `lz_${Math.random().toString(36).substr(2, 9)}`,
+        sellerId: account,
         sellerName: `Lazada Seller (${country || 'SEA'})`,
       };
-    } catch (_err) {
-      return this.simulateTokenExchange(code, 'lazada');
+    } catch (err) {
+      throw MarketplaceApiError.from(err, 'Lazada token exchange');
     }
   }
 
   async refreshTokens(refreshToken: string): Promise<MarketplaceTokens> {
-    if (refreshToken === 'invalid-refresh-token') {
-      throw new Error('Lazada token refresh failed: Invalid refresh token');
-    }
-    if (this.appKey === 'your-lazada-app-key' || !this.appSecret || refreshToken.startsWith('mock-')) {
-      return this.simulateTokenRefresh(refreshToken, 'lazada');
-    }
+    this.requireCredentials(this.appKey, this.appSecret);
 
     try {
       const apiPath = '/auth/token/refresh';
@@ -102,19 +95,16 @@ export class LazadaConnectorService implements IMarketplaceConnector {
         accessToken: access_token,
         refreshToken: newRefreshToken,
         expiresIn: expires_in || 2592000,
-        sellerId: account || `lz_refreshed`,
+        sellerId: account,
         sellerName: `Lazada Seller Refreshed (${country || 'SEA'})`,
       };
-    } catch (_err) {
-      return this.simulateTokenRefresh(refreshToken, 'lazada');
+    } catch (err) {
+      throw MarketplaceApiError.from(err, 'Lazada token refresh');
     }
   }
 
-  async getAccountHealth(accessToken: string): Promise<boolean> {
-    if (accessToken === 'invalid-access-token') {
-      return false;
-    }
-    return true;
+  async getAccountHealth(_accessToken: string): Promise<boolean> {
+    throw this.notImplemented('health check');
   }
 
   private generateSignature(apiPath: string, params: Record<string, string>): string {
@@ -131,25 +121,5 @@ export class LazadaConnectorService implements IMarketplaceConnector {
       .update(baseString)
       .digest('hex')
       .toUpperCase();
-  }
-
-  private simulateTokenExchange(code: string, prefix: string): MarketplaceTokens {
-    return {
-      accessToken: `mock-access-${prefix}-${Math.random().toString(36).substr(2, 10)}`,
-      refreshToken: `mock-refresh-${prefix}-${Math.random().toString(36).substr(2, 10)}`,
-      expiresIn: 2592000, // 30 days
-      sellerId: `${prefix}_seller_${Math.floor(1000 + Math.random() * 9000)}`,
-      sellerName: `${prefix.toUpperCase()} Store ${code.substr(0, 5)}`,
-    };
-  }
-
-  private simulateTokenRefresh(refreshToken: string, prefix: string): MarketplaceTokens {
-    return {
-      accessToken: `mock-access-refreshed-${prefix}-${Math.random().toString(36).substr(2, 10)}`,
-      refreshToken: `mock-refresh-refreshed-${prefix}-${Math.random().toString(36).substr(2, 10)}`,
-      expiresIn: 2592000,
-      sellerId: `${prefix}_seller_refreshed`,
-      sellerName: `${prefix.toUpperCase()} Refreshed Store`,
-    };
   }
 }

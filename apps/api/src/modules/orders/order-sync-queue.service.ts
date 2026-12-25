@@ -1,125 +1,55 @@
-import { Injectable, Logger, OnModuleInit, OnModuleDestroy, Inject, forwardRef } from '@nestjs/common';
-import { InjectQueue } from '@nestjs/bullmq';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Queue } from 'bullmq';
+import { Subscription } from 'rxjs';
 import { Repository } from 'typeorm';
-import { ORDER_SYNC_QUEUE, ORDER_SYNC_JOB } from '../queue/queue.constants';
+import { MarketplaceAccountEntity } from '../../database/entities/marketplace-account.entity';
+import { SyncJobType } from '../../database/entities/sync-job.entity';
 import { MarketplaceService } from '../marketplace/marketplace.service';
-import { SyncJobEntity, SyncJobStatus, SyncJobType } from '../../database/entities/sync-job.entity';
-import { OrderSyncJobData } from './order-sync.processor';
+import { ORDER_SYNC_QUEUE } from '../queue/queue.constants';
+import { SyncJobDispatcher } from '../queue/sync-job-dispatcher.service';
 
-/**
- * Order Sync Queue Service
- *
- * Public interface for enqueueing order synchronisation jobs.
- * Backed by BullMQ (Redis-persistent), replacing the former in-memory RxJS Subject pipeline.
- *
- * Retry policy per job:
- *   - Max attempts: 5 (configurable via SYNC_JOB_MAX_ATTEMPTS env var)
- *   - Backoff: exponential — 2s, 4s, 8s, 16s, 32s
- *
- * Public API is unchanged from the previous RxJS implementation so all
- * existing callers (WebhookService, etc.) require no modifications.
- */
+/** Queues order syncs, and starts a 30-day import when a store connects. */
 @Injectable()
 export class OrderSyncQueueService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OrderSyncQueueService.name);
-  private readonly maxAttempts = Number(process.env.SYNC_JOB_MAX_ATTEMPTS) || 5;
-  private connectionSubscription: { unsubscribe: () => void } | null = null;
+  private subscription: Subscription | null = null;
 
   constructor(
-    @InjectQueue(ORDER_SYNC_QUEUE)
-    private readonly queue: Queue,
-    @InjectRepository(SyncJobEntity)
-    private readonly syncJobRepo: Repository<SyncJobEntity>,
-    @Inject(forwardRef(() => MarketplaceService))
+    @InjectRepository(MarketplaceAccountEntity)
+    private readonly accountRepo: Repository<MarketplaceAccountEntity>,
     private readonly marketplaceService: MarketplaceService,
+    private readonly dispatcher: SyncJobDispatcher,
   ) {}
 
   onModuleInit() {
-    this.logger.log(
-      `[QUEUE] BullMQ Order Sync Queue initialised. ` +
-        `Max attempts: ${this.maxAttempts} | Backoff: exponential`,
-    );
-
-    // Auto-trigger historical sync when a marketplace account connects
-    this.connectionSubscription = this.marketplaceService.accountConnected$.subscribe(
-      (accountId: string) => {
-        this.logger.log(
-          `[QUEUE] New marketplace account connected (${accountId}). ` +
-            `Triggering historical 30-day order sync.`,
-        );
-        this.addSyncJob(accountId);
-      },
-    );
+    this.subscription = this.marketplaceService.accountConnected$.subscribe((accountId) => {
+      this.addSyncJob(accountId).catch((err) =>
+        this.logger.error(`Initial order import for ${accountId} was not queued: ${err.message}`),
+      );
+    });
   }
 
   onModuleDestroy() {
-    if (this.connectionSubscription) {
-      this.connectionSubscription.unsubscribe();
-    }
-    this.logger.log('[QUEUE] Order Sync Queue service destroyed.');
+    this.subscription?.unsubscribe();
   }
 
-  /**
-   * Enqueues an order sync job into the BullMQ queue.
-   *
-   * @param accountId - The marketplace account UUID to sync
-   * @param orderNumber - Optional specific order to sync; omit for bulk/historical sync
-   */
-  async addSyncJob(accountId: string, orderNumber?: string): Promise<void> {
-    try {
-      // Create a persistent sync job record first
-      const syncJob = this.syncJobRepo.create({
-        marketplaceAccountId: accountId,
-        orderNumber: orderNumber ?? null,
-        jobType: orderNumber ? SyncJobType.ORDER_SYNC : SyncJobType.BULK_SYNC,
-        status: SyncJobStatus.PENDING,
-        maxAttempts: this.maxAttempts,
-        attemptCount: 0,
-      });
-      const savedJob = await this.syncJobRepo.save(syncJob);
+  /** Omit orderNumber to sync the last 30 days. Rejects when the job was not queued. */
+  async addSyncJob(accountId: string, orderNumber?: string): Promise<string> {
+    const account = await this.accountRepo.findOne({ where: { id: accountId } });
+    if (!account) throw new NotFoundException(`Marketplace account ${accountId} not found`);
 
-      // Dispatch to BullMQ with exponential backoff retry policy
-      const jobData: OrderSyncJobData = {
-        accountId,
-        orderNumber,
-        syncJobId: savedJob.id,
-      };
-
-      let bullJobId: string | null = null;
-      try {
-        const bullJob = await this.queue.add(ORDER_SYNC_JOB, jobData, {
-          attempts: this.maxAttempts,
-          backoff: {
-            type: 'exponential',
-            delay: 2000, // Base delay: 2s → 4s → 8s → 16s → 32s
-          },
-          removeOnComplete: { count: 500 },  // Keep last 500 completed for auditing
-          removeOnFail: false,               // Keep failed jobs in BullMQ for retry support
-        });
-        bullJobId = bullJob.id ?? null;
-        this.logger.log(
-          `[QUEUE] Enqueued BullMQ job ${bullJobId} | ` +
-            `Account: ${accountId} | Order: ${orderNumber ?? 'bulk'} | ` +
-            `DB record: ${savedJob.id}`,
-        );
-      } catch (queueErr: any) {
-        this.logger.warn(
-          `[QUEUE] BullMQ connection failed. Job was persisted to DB but queue dispatch was skipped: ${queueErr.message}`
-        );
-        bullJobId = `mock-job-${Date.now()}`;
-      }
-
-      // Store the BullMQ job ID reference for cross-referencing
-      await this.syncJobRepo.update({ id: savedJob.id }, { bullJobId });
-    } catch (err: any) {
-      this.logger.error(
-        `[QUEUE] Failed to enqueue sync job for account ${accountId}: ${err.message}`,
-        err.stack,
-      );
-      // Re-throw so callers are aware of enqueue failures
-      throw err;
-    }
+    return this.dispatcher.dispatch({
+      queue: ORDER_SYNC_QUEUE,
+      jobType: orderNumber ? SyncJobType.ORDER_SYNC : SyncJobType.BULK_SYNC,
+      accountId,
+      marketplace: account.marketplace,
+      orderNumber,
+    });
   }
 }

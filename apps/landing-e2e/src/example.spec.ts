@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 
-test('has title', async ({ page }) => {
+test('the landing page opens the demo dashboard without a login', async ({ page }) => {
   await page.goto('/');
-
-  // Expect h1 to contain a substring.
-  expect(await page.locator('h1').innerText()).toContain('Welcome');
+  await page.getByRole('link', { name: 'Open live demo' }).first().click();
+  await expect(page).toHaveURL(/\/demo\/dashboard$/);
+  await expect(page.getByText(/Sample data running in your browser/)).toBeVisible();
 });
