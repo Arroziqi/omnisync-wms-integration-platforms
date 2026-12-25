@@ -6,7 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
-import { Response } from 'express';
+import type { Response } from 'express';
 
 /**
  * Converts ThrottlerException into a structured JSON 429 response

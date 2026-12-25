@@ -9,7 +9,7 @@ import {
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
-import { Request } from 'express';
+import type { Request } from 'express';
 import { MarketplaceService } from './marketplace.service';
 import { DeauthorizeDto } from './dto/deauthorize.dto';
 import { isValidWebhookSignature } from './webhook-signature';

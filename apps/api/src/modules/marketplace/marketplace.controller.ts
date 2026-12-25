@@ -13,7 +13,7 @@ import {
   HttpStatus,
   Res,
 } from '@nestjs/common';
-import { Response } from 'express';
+import type { Response } from 'express';
 import { MarketplaceService } from './marketplace.service';
 import { ConnectMarketplaceDto } from './dto/connect-marketplace.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
