@@ -1,3 +1,5 @@
+> Original planning document, kept for reference. It describes intentions, not the current code; see [README.md](README.md) for what exists.
+
 # OmniSync WMS Integration Platform
 
 # Product Backlog
