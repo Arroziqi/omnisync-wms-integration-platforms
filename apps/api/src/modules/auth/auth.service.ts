@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto';
 import {
   Injectable,
   NotFoundException,
@@ -5,15 +6,13 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { MoreThan, Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { UserEntity } from '../../database/entities/user.entity';
 import { RefreshTokenEntity } from '../../database/entities/refresh-token.entity';
 import { PermissionEntity } from '../../database/entities/permission.entity';
 import { RolePermissionEntity } from '../../database/entities/role-permission.entity';
 import { JwtPayload } from './strategies/jwt.strategy';
-
-const BCRYPT_ROUNDS = 10;
 
 @Injectable()
 export class AuthService {
@@ -58,7 +57,6 @@ export class AuthService {
   // ─── Refresh Token ────────────────────────────────────────────────────────────
 
   async refreshToken(token: string): Promise<{ access_token: string }> {
-    // Find all non-revoked tokens for the user and validate
     const tokenRecord = await this.findValidRefreshToken(token);
 
     const user = await this.userRepo.findOne({
@@ -129,15 +127,14 @@ export class AuthService {
   }
 
   private async issueRefreshToken(userId: string): Promise<string> {
-    const rawToken = this.generateSecureToken();
-    const tokenHash = await bcrypt.hash(rawToken, BCRYPT_ROUNDS);
+    const rawToken = randomBytes(48).toString('base64url');
 
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7); // 7 days
 
     await this.refreshTokenRepo.save({
       userId,
-      tokenHash,
+      tokenHash: this.hashRefreshToken(rawToken),
       expiresAt,
       isRevoked: false,
     });
@@ -145,36 +142,29 @@ export class AuthService {
     return rawToken;
   }
 
-  /**
-   * Finds a non-revoked, non-expired refresh token record and validates the
-   * raw token against the stored hash.
-   */
+  /** Finds the stored record of a refresh token that is neither revoked nor expired. */
   private async findValidRefreshToken(
     rawToken: string,
     userId?: string,
   ): Promise<RefreshTokenEntity> {
-    const query = this.refreshTokenRepo
-      .createQueryBuilder('rt')
-      .where('rt.is_revoked = false')
-      .andWhere('rt.expires_at > :now', { now: new Date() });
+    const record = await this.refreshTokenRepo.findOne({
+      where: {
+        tokenHash: this.hashRefreshToken(rawToken),
+        isRevoked: false,
+        expiresAt: MoreThan(new Date()),
+        ...(userId ? { userId } : {}),
+      },
+    });
 
-    if (userId) {
-      query.andWhere('rt.user_id = :userId', { userId });
-    }
-
-    const candidates = await query.getMany();
-
-    for (const record of candidates) {
-      const matches = await bcrypt.compare(rawToken, record.tokenHash);
-      if (matches) return record;
-    }
-
-    throw new UnauthorizedException('Invalid or expired refresh token');
+    if (!record) throw new UnauthorizedException('Invalid or expired refresh token');
+    return record;
   }
 
-  private generateSecureToken(): string {
-    const array = new Uint8Array(48);
-    crypto.getRandomValues(array);
-    return Buffer.from(array).toString('base64url');
+  /**
+   * A fast hash is enough here: unlike a password, the token is 48 random bytes
+   * and cannot be guessed. Without a salt, the hash can be looked up by index.
+   */
+  private hashRefreshToken(rawToken: string): string {
+    return createHash('sha256').update(rawToken).digest('hex');
   }
 }
