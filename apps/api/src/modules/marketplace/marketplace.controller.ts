@@ -64,7 +64,7 @@ export class MarketplaceController {
     @Query('state') state: string,
     @Res() res: Response,
   ) {
-    const frontendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
     try {
       if (!code || !state) {
         return res.redirect(

@@ -7,7 +7,7 @@ import { WarehouseEntity } from '../../database/entities/warehouse.entity';
 import { InventoryEntity } from '../../database/entities/inventory.entity';
 import { InventoryMovementEntity } from '../../database/entities/inventory-movement.entity';
 import { ProductVariantEntity } from '../../database/entities/product-variant.entity';
-import { InventorySyncQueueService } from './inventory-sync-queue.service';
+import { ListingSyncQueueService } from '../listing-sync/listing-sync-queue.service';
 
 describe('InventoryService', () => {
   let service: InventoryService;
@@ -15,7 +15,7 @@ describe('InventoryService', () => {
   let _inventoryRepo: jest.Mocked<Repository<InventoryEntity>>;
   let _movementRepo: jest.Mocked<Repository<InventoryMovementEntity>>;
   let variantRepo: jest.Mocked<Repository<ProductVariantEntity>>;
-  let syncQueue: jest.Mocked<InventorySyncQueueService>;
+  let listingQueue: jest.Mocked<ListingSyncQueueService>;
   
   const mockEntityManager = {
     findOne: jest.fn(),
@@ -48,8 +48,8 @@ describe('InventoryService', () => {
       })),
     });
 
-    const mockSyncQueue = {
-      addSyncJob: jest.fn(),
+    const mockListingQueue = {
+      enqueueForVariants: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -59,7 +59,7 @@ describe('InventoryService', () => {
         { provide: getRepositoryToken(InventoryEntity), useFactory: mockRepo },
         { provide: getRepositoryToken(InventoryMovementEntity), useFactory: mockRepo },
         { provide: getRepositoryToken(ProductVariantEntity), useFactory: mockRepo },
-        { provide: InventorySyncQueueService, useValue: mockSyncQueue },
+        { provide: ListingSyncQueueService, useValue: mockListingQueue },
         { provide: DataSource, useValue: mockDataSource },
       ],
     }).compile();
@@ -69,7 +69,7 @@ describe('InventoryService', () => {
     _inventoryRepo = module.get(getRepositoryToken(InventoryEntity));
     _movementRepo = module.get(getRepositoryToken(InventoryMovementEntity));
     variantRepo = module.get(getRepositoryToken(ProductVariantEntity));
-    syncQueue = module.get(InventorySyncQueueService);
+    listingQueue = module.get(ListingSyncQueueService);
 
     jest.clearAllMocks();
   });
@@ -146,7 +146,7 @@ describe('InventoryService', () => {
       expect(result.quantity).toBe(15);
       expect(result.available).toBe(13);
       expect(mockEntityManager.save).toHaveBeenCalledTimes(2); // Save inventory and movement
-      expect(syncQueue.addSyncJob).toHaveBeenCalledWith('var_id');
+      expect(listingQueue.enqueueForVariants).toHaveBeenCalledWith(['var_id']);
     });
 
     it('should throw BadRequestException if adjustment results in negative physical stock', async () => {
@@ -168,6 +168,37 @@ describe('InventoryService', () => {
           'user_id',
         ),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('listing sync timing', () => {
+    const adjust = () =>
+      service.adjustStock({ warehouseId: 'wh_id', variantId: 'var_id', quantityDelta: 5 }, 'user_id');
+
+    beforeEach(() => {
+      warehouseRepo.findOne.mockResolvedValue({ id: 'wh_id' } as any);
+      variantRepo.findOne.mockResolvedValue({ id: 'var_id' } as any);
+      mockEntityManager.findOne.mockResolvedValue({ quantity: 10, reserved: 0, available: 10 });
+    });
+
+    it('queues the push only after the transaction has committed', async () => {
+      let committed = false;
+      mockDataSource.transaction.mockImplementationOnce(async (cb) => {
+        const result = await cb(mockEntityManager);
+        committed = true;
+        return result;
+      });
+      listingQueue.enqueueForVariants.mockImplementationOnce(async () => {
+        expect(committed).toBe(true);
+      });
+      await adjust();
+      expect(listingQueue.enqueueForVariants).toHaveBeenCalledTimes(1);
+    });
+
+    it('queues nothing when the transaction rolls back', async () => {
+      mockDataSource.transaction.mockRejectedValueOnce(new Error('rollback'));
+      await expect(adjust()).rejects.toThrow('rollback');
+      expect(listingQueue.enqueueForVariants).not.toHaveBeenCalled();
     });
   });
 
@@ -214,7 +245,7 @@ describe('InventoryService', () => {
 
       expect(result.success).toBe(true);
       expect(mockEntityManager.save).toHaveBeenCalledTimes(4); // 2 inventory saves, 2 movement logs
-      expect(syncQueue.addSyncJob).toHaveBeenCalledWith('var_id');
+      expect(listingQueue.enqueueForVariants).toHaveBeenCalledWith(['var_id']);
     });
 
     it('should throw BadRequestException if source warehouse has insufficient available stock', async () => {

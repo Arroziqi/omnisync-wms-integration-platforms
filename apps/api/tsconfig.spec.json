@@ -9,5 +9,5 @@
     "target": "es2021",
     "moduleResolution": "node"
   },
-  "include": ["src/**/*.spec.ts", "src/**/*.test.ts"]
+  "include": ["src/**/*.spec.ts", "src/**/*.test.ts", "src/**/*.int-spec.ts"]
 }

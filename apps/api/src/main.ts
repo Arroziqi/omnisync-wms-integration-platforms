@@ -13,6 +13,7 @@ import { ThrottleExceptionFilter } from './modules/security/guards/throttle-exce
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     logger: new PrettyLogger(),
+    rawBody: true, // webhook signatures cover the exact bytes received
   });
 
   // ─────────────────────────────────────────────────────────────────
@@ -53,7 +54,7 @@ async function bootstrap() {
   );
 
   // Global API prefix (matches erd_api_docs.md — /api/v1)
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix('api/v1', { exclude: ['health'] });
 
   // ─────────────────────────────────────────────────────────────────
   // Global validation pipe — validates all DTOs automatically
@@ -78,11 +79,13 @@ async function bootstrap() {
   // ─────────────────────────────────────────────────────────────────
   if (process.env.NODE_ENV !== 'production') {
     app.enableCors({
-      origin: process.env.FRONTEND_URL || [
+      origin: [
+        ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),
+        'http://localhost', // through Nginx in docker-compose
         'http://localhost:3000',
         'http://127.0.0.1:3000',
         'http://localhost:4200',
-        'http://127.0.0.1:4200'
+        'http://127.0.0.1:4200',
       ],
       credentials: true,
     });
@@ -101,6 +104,7 @@ async function bootstrap() {
   }
 
   const port = process.env.PORT || process.env.API_PORT || 3001;
+  app.enableShutdownHooks(); // lets workers finish their current job
   await app.listen(port);
   Logger.log(
     `🚀 OmniSync API running on: http://localhost:${port}/api/v1`,

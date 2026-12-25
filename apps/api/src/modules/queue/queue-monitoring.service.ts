@@ -1,13 +1,19 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Queue } from 'bullmq';
 import { Repository } from 'typeorm';
-import { ORDER_SYNC_QUEUE } from './queue.constants';
+import { LISTING_SYNC_QUEUE, ORDER_SYNC_QUEUE, SyncQueueName } from './queue.constants';
+import { SyncJobData, SyncJobDispatcher } from './sync-job-dispatcher.service';
+import { withTimeout } from './with-timeout';
+
+const REDIS_TIMEOUT_MS = 1_000;
 import { SyncJobEntity, SyncJobStatus } from '../../database/entities/sync-job.entity';
 import { FailedJobEntity, FailedJobStatus } from '../../database/entities/failed-job.entity';
 
 export interface QueueStats {
+  /** False when Redis did not answer; the queue counts are then 0 and mean nothing. */
+  redisAvailable: boolean;
   queue: {
     waiting: number;
     active: number;
@@ -44,48 +50,39 @@ export interface FailedJobsPage {
 export class QueueMonitoringService {
   private readonly logger = new Logger(QueueMonitoringService.name);
 
+  private readonly queues: Record<SyncQueueName, Queue>;
+
   constructor(
-    @InjectQueue(ORDER_SYNC_QUEUE)
-    private readonly orderSyncQueue: Queue,
+    @InjectQueue(ORDER_SYNC_QUEUE) orderQueue: Queue,
+    @InjectQueue(LISTING_SYNC_QUEUE) listingQueue: Queue,
     @InjectRepository(SyncJobEntity)
     private readonly syncJobRepo: Repository<SyncJobEntity>,
     @InjectRepository(FailedJobEntity)
     private readonly failedJobRepo: Repository<FailedJobEntity>,
-  ) {}
+    private readonly dispatcher: SyncJobDispatcher,
+  ) {
+    this.queues = { [ORDER_SYNC_QUEUE]: orderQueue, [LISTING_SYNC_QUEUE]: listingQueue };
+  }
 
   /**
-   * Returns combined BullMQ queue stats + DB summary counts.
+   * Returns BullMQ counts summed over all sync queues + DB summary counts.
    */
   async getQueueStats(): Promise<QueueStats> {
-    let counts = {
-      waiting: 0,
-      active: 0,
-      delayed: 0,
-      completed: 0,
-      failed: 0,
-      paused: 0,
-    };
+    const counts = { waiting: 0, active: 0, delayed: 0, completed: 0, failed: 0, paused: 0 };
+    let redisAvailable = true;
 
     try {
-      // Timeout Redis call after 400ms
-      const liveCounts = await Promise.race([
-        this.orderSyncQueue.getJobCounts(
-          'waiting',
-          'active',
-          'delayed',
-          'completed',
-          'failed',
-          'paused',
-        ),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Redis request timed out')), 400),
-        ),
-      ]);
-      counts = liveCounts as any;
-    } catch (err: any) {
-      this.logger.warn(
-        `[QUEUE-MONITOR] Failed to fetch live BullMQ counts (Redis offline): ${err.message}`
+      const states = Object.keys(counts) as (keyof typeof counts)[];
+      const perQueue = await withTimeout(
+        Promise.all(Object.values(this.queues).map((queue) => queue.getJobCounts(...states))),
+        REDIS_TIMEOUT_MS,
       );
+      for (const queueCounts of perQueue) {
+        for (const state of states) counts[state] += queueCounts[state] ?? 0;
+      }
+    } catch (err: any) {
+      redisAvailable = false;
+      this.logger.warn(`[QUEUE-MONITOR] Live queue counts are unavailable: ${err.message}`);
     }
 
     const [totalSyncJobs, completedJobs, failedJobs, deadJobs] =
@@ -97,14 +94,8 @@ export class QueueMonitoringService {
       ]);
 
     return {
-      queue: {
-        waiting: counts.waiting,
-        active: counts.active,
-        delayed: counts.delayed,
-        completed: counts.completed,
-        failed: counts.failed,
-        paused: counts.paused,
-      },
+      redisAvailable,
+      queue: counts,
       db: { totalSyncJobs, completedJobs, failedJobs, deadJobs },
     };
   }
@@ -151,96 +142,59 @@ export class QueueMonitoringService {
   }
 
   /**
-   * Re-enqueues a specific BullMQ failed job by its BullMQ job ID.
-   * Updates the corresponding failed_job record to RETRIED status.
+   * Puts a dead job back in its queue with a fresh set of attempts. The record
+   * becomes RETRIED only after Redis accepted the job.
    */
   async retryFailedJob(bullJobId: string): Promise<{ requeued: boolean; message: string }> {
-    try {
-      // Find the job in BullMQ's failed set (timeout after 400ms)
-      const job = await Promise.race([
-        this.orderSyncQueue.getJob(bullJobId),
-        new Promise<null>((_, reject) =>
-          setTimeout(() => reject(new Error('Redis request timed out')), 400),
-        ),
-      ]);
-
-      if (!job) {
-        // Fallback: attempt to find and update in our DB directly
-        const record = await this.failedJobRepo.findOne({ where: { bullJobId } });
-        if (record) {
-          await this.failedJobRepo.update(
-            { bullJobId },
-            { status: FailedJobStatus.RETRIED, retriedAt: new Date() },
-          );
-          return { requeued: true, message: `Job ${bullJobId} has been re-enqueued for processing (simulated DB update)` };
-        }
-        return { requeued: false, message: `BullMQ job ${bullJobId} not found` };
-      }
-
-      await Promise.race([
-        job.retry('failed'),
-        new Promise<void>((_, reject) =>
-          setTimeout(() => reject(new Error('Redis request timed out')), 400),
-        ),
-      ]);
-      this.logger.log(`[QUEUE-MONITOR] Manually re-enqueued BullMQ job ${bullJobId}`);
-    } catch (err: any) {
-      this.logger.warn(`[QUEUE-MONITOR] BullMQ connection failed. Retrying via database state fallback: ${err.message}`);
-      const record = await this.failedJobRepo.findOne({ where: { bullJobId } });
-      if (record) {
-        await this.failedJobRepo.update(
-          { bullJobId },
-          { status: FailedJobStatus.RETRIED, retriedAt: new Date() },
-        );
-        return { requeued: true, message: `Job ${bullJobId} has been re-enqueued for processing (database state updated)` };
-      }
-      return { requeued: false, message: `Failed to retry job: Redis connection refused and job not found in DB` };
+    const record = await this.failedJobRepo.findOne({ where: { bullJobId } });
+    if (!record) {
+      return { requeued: false, message: `Failed job ${bullJobId} not found` };
+    }
+    if (record.status !== FailedJobStatus.DEAD) {
+      return { requeued: false, message: `Job ${bullJobId} was already ${record.status}` };
     }
 
-    // Update the DB DLQ record
+    const queueName = record.queueName as SyncQueueName;
+    try {
+      const job = await withTimeout(this.queues[queueName].getJob(bullJobId), REDIS_TIMEOUT_MS);
+      if (job) {
+        await withTimeout(
+          job.retry('failed', { resetAttemptsMade: true, resetAttemptsStarted: true }),
+          REDIS_TIMEOUT_MS,
+        );
+      } else {
+        // Redis lost the job (flushed or evicted): rebuild it from the stored data.
+        await this.dispatcher.enqueue(queueName, bullJobId, record.jobData as SyncJobData);
+      }
+    } catch (err: any) {
+      this.logger.error(`[QUEUE-MONITOR] Retry of job ${bullJobId} failed: ${err.message}`);
+      throw new ServiceUnavailableException(`Job ${bullJobId} was not re-enqueued: ${err.message}`);
+    }
+
     await this.failedJobRepo.update(
-      { bullJobId },
+      { id: record.id },
       { status: FailedJobStatus.RETRIED, retriedAt: new Date() },
     );
-
     return { requeued: true, message: `Job ${bullJobId} has been re-enqueued for processing` };
   }
 
-  /**
-   * Discards a dead-letter job record from the DB and removes it from BullMQ.
-   */
+  /** Dismisses a dead job and removes it from Redis if it is still there. */
   async discardFailedJob(id: string): Promise<{ discarded: boolean; message: string }> {
     const record = await this.failedJobRepo.findOne({ where: { id } });
-
     if (!record) {
       return { discarded: false, message: `Failed job record ${id} not found` };
     }
 
-    // Remove from BullMQ if still present
     if (record.bullJobId) {
       try {
-        const job = await Promise.race([
-          this.orderSyncQueue.getJob(record.bullJobId),
-          new Promise<null>((_, reject) =>
-            setTimeout(() => reject(new Error('Redis request timed out')), 400),
-          ),
-        ]);
-        if (job) {
-          await Promise.race([
-            job.remove(),
-            new Promise<void>((_, reject) =>
-              setTimeout(() => reject(new Error('Redis request timed out')), 400),
-            ),
-          ]);
-        }
+        const queue = this.queues[record.queueName as SyncQueueName];
+        await withTimeout(queue.remove(record.bullJobId), REDIS_TIMEOUT_MS);
       } catch (err: any) {
-        this.logger.warn(`[QUEUE-MONITOR] BullMQ connection failed during discard: ${err.message}`);
+        this.logger.warn(`[QUEUE-MONITOR] Job ${record.bullJobId} stays in Redis: ${err.message}`);
       }
     }
 
     await this.failedJobRepo.update({ id }, { status: FailedJobStatus.DISCARDED });
-    this.logger.log(`[QUEUE-MONITOR] Discarded failed job record ${id}`);
-
     return { discarded: true, message: `Failed job ${id} has been discarded` };
   }
 }

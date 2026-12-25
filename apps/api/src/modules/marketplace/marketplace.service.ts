@@ -1,7 +1,9 @@
 import {
   Injectable,
+  Logger,
   BadRequestException,
   NotFoundException,
+  OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
 import { Subject } from 'rxjs';
@@ -18,8 +20,10 @@ import { EncryptionService } from './encryption.service';
 import { MarketplaceConnectorResolver } from './marketplace-connector.resolver';
 
 @Injectable()
-export class MarketplaceService implements OnModuleInit {
+export class MarketplaceService implements OnModuleInit, OnModuleDestroy {
   public readonly accountConnected$ = new Subject<string>();
+  private readonly logger = new Logger(MarketplaceService.name);
+  private timers: NodeJS.Timeout[] = [];
 
   constructor(
     @InjectRepository(MarketplaceAccountEntity)
@@ -31,26 +35,19 @@ export class MarketplaceService implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    // Run automated token refresh check every 1 hour (3,600,000 milliseconds)
-    setInterval(() => {
-      this.autoRefreshTokens().catch((err) => {
-        console.error('Automated token refresh check failed:', err);
-      });
-    }, 3600000);
+    const HOUR = 3_600_000;
+    this.every(HOUR, 'Token refresh', () => this.autoRefreshTokens());
+    this.every(HOUR, 'Token expiry check', () => this.checkTokenExpirations());
+    this.every(6 * HOUR, 'Store health check', () => this.checkAllAccountsHealth());
+  }
 
-    // Run automated token expiration check every 1 hour (3,600,000 milliseconds)
-    setInterval(() => {
-      this.checkTokenExpirations().catch((err) => {
-        console.error('Automated token expiration check failed:', err);
-      });
-    }, 3600000);
+  onModuleDestroy() {
+    this.timers.forEach(clearInterval);
+  }
 
-    // Run automated health diagnostics check for all channels every 6 hours (21,600,000 milliseconds)
-    setInterval(() => {
-      this.checkAllAccountsHealth().catch((err) => {
-        console.error('Automated system connection diagnostics check failed:', err);
-      });
-    }, 21600000);
+  private every(ms: number, name: string, task: () => Promise<unknown>): void {
+    const run = () => task().catch((err) => this.logger.error(`${name} failed: ${err.message}`));
+    this.timers.push(setInterval(run, ms));
   }
 
   /**
@@ -279,7 +276,7 @@ export class MarketplaceService implements OnModuleInit {
       try {
         await this.refreshAccountTokens(account.id);
       } catch (err) {
-        console.error(`Failed to automatically refresh token for account ${account.id}:`, err);
+        this.logger.error(`Token refresh failed for account ${account.id}: ${err.message}`);
       }
     }
   }

@@ -19,11 +19,11 @@ export enum SyncJobStatus {
 export enum SyncJobType {
   ORDER_SYNC = 'order_sync',
   BULK_SYNC = 'bulk_sync',
-  WEBHOOK_TRIGGERED = 'webhook_triggered',
+  LISTING_SYNC = 'listing_sync',
 }
 
 /**
- * Tracks every job dispatched to the BullMQ order sync queue.
+ * Tracks every job dispatched to the BullMQ sync queues.
  * Provides a persistent audit trail of queue activity independent of Redis.
  */
 @Entity('sync_jobs')

@@ -37,6 +37,9 @@ describe('MarketplaceService', () => {
       sellerName: 'Mock Seller Refreshed',
     }),
     getAccountHealth: jest.fn().mockResolvedValue(true),
+    fetchOrders: jest.fn(),
+    fetchOrder: jest.fn(),
+    updateListing: jest.fn(),
   };
 
   beforeEach(async () => {

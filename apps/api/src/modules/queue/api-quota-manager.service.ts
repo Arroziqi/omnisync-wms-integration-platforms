@@ -1,130 +1,74 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Injectable } from '@nestjs/common';
+import { Queue } from 'bullmq';
+import { ORDER_SYNC_QUEUE } from './queue.constants';
 
-interface MarketplaceQuotaConfig {
-  /** Maximum number of API calls in the sliding window */
-  maxRequests: number;
-  /** Sliding window duration in milliseconds */
-  windowMs: number;
-}
-
-interface QuotaBucket {
-  count: number;
-  windowStart: number;
+/** Thrown when a seller has no quota left. Sync workers delay the job instead of failing it. */
+export class QuotaExceededError extends Error {
+  constructor(
+    key: string,
+    readonly retryAfterMs: number,
+  ) {
+    super(`Quota for ${key} is used up; retry in ${retryAfterMs} ms`);
+    this.name = 'QuotaExceededError';
+  }
 }
 
 /**
- * API Quota Manager — Sliding-Window Rate Limiter
+ * Sliding-window log in a sorted set, one per seller. Runs as a script so that
+ * several workers cannot pass the check at the same time. Redis provides the
+ * clock, so workers with different clocks agree on the window.
  *
- * Enforces per-marketplace API call rate limits to prevent exceeding
- * the request quotas imposed by marketplace APIs.
- *
- * Default limits (aligned with public marketplace documentation):
- *  - TikTok Shop:   40 calls / 10 seconds
- *  - Shopee:       100 calls / 60 seconds
- *  - Lazada:       100 calls / 60 seconds
- *
- * Usage:
- *   await this.quotaManager.waitForSlot('tiktok');
- *   // ... make API call ...
+ * Returns 0 when a slot was taken, otherwise the wait in milliseconds.
  */
+const ACQUIRE_SCRIPT = `
+local time = redis.call('TIME')
+local now = time[1] * 1000 + math.floor(time[2] / 1000)
+local max = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
+if redis.call('ZCARD', KEYS[1]) < max then
+  redis.call('ZADD', KEYS[1], now, ARGV[3])
+  redis.call('PEXPIRE', KEYS[1], window)
+  return 0
+end
+local oldest = redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')
+return math.max(1, tonumber(oldest[2]) + window - now)
+`;
+
+function limitFromEnv(marketplace: string, max: number, windowMs: number) {
+  return {
+    max: Number(process.env[`${marketplace}_RATE_LIMIT`]) || max,
+    windowMs: Number(process.env[`${marketplace}_RATE_WINDOW_MS`]) || windowMs,
+  };
+}
+
+/** Limits calls per seller account, shared by all API instances through Redis. */
 @Injectable()
 export class ApiQuotaManagerService {
-  private readonly logger = new Logger(ApiQuotaManagerService.name);
-
-  /** Per-marketplace sliding-window configurations */
-  private readonly configs: Record<string, MarketplaceQuotaConfig> = {
-    tiktok: {
-      maxRequests: Number(process.env.TIKTOK_RATE_LIMIT) || 40,
-      windowMs: 10_000, // 10 seconds
-    },
-    shopee: {
-      maxRequests: Number(process.env.SHOPEE_RATE_LIMIT) || 100,
-      windowMs: 60_000, // 1 minute
-    },
-    lazada: {
-      maxRequests: Number(process.env.LAZADA_RATE_LIMIT) || 100,
-      windowMs: 60_000, // 1 minute
-    },
+  // Conservative placeholders, not the platforms' official limits.
+  private readonly limits: Record<string, { max: number; windowMs: number }> = {
+    tiktok: limitFromEnv('TIKTOK', 40, 10_000),
+    shopee: limitFromEnv('SHOPEE', 100, 60_000),
+    lazada: limitFromEnv('LAZADA', 100, 60_000),
   };
 
-  /** In-memory sliding-window state per marketplace */
-  private readonly buckets = new Map<string, QuotaBucket>();
+  constructor(
+    // Only used for its Redis connection.
+    @InjectQueue(ORDER_SYNC_QUEUE) private readonly queue: Queue,
+  ) {}
 
-  /**
-   * Waits until a quota slot is available for the given marketplace,
-   * then increments the counter and returns.
-   *
-   * Callers should `await` this before making marketplace API requests.
-   */
-  async waitForSlot(marketplace: string): Promise<void> {
-    const key = marketplace.toLowerCase();
-    const config = this.configs[key];
+  async acquire(marketplace: string, accountId: string): Promise<void> {
+    const limit = this.limits[marketplace.toLowerCase()];
+    if (!limit) throw new Error(`No quota configured for marketplace ${marketplace}`);
 
-    if (!config) {
-      // Unknown marketplace — no quota enforcement
-      return;
-    }
-
-    return new Promise<void>((resolve) => {
-      this.tryAcquireSlot(key, config, resolve);
-    });
-  }
-
-  private tryAcquireSlot(
-    marketplace: string,
-    config: MarketplaceQuotaConfig,
-    resolve: () => void,
-  ): void {
-    const now = Date.now();
-    const existing = this.buckets.get(marketplace);
-
-    if (!existing || now - existing.windowStart >= config.windowMs) {
-      // Start a fresh window
-      this.buckets.set(marketplace, { count: 1, windowStart: now });
-      resolve();
-      return;
-    }
-
-    if (existing.count < config.maxRequests) {
-      // Slot available in current window
-      existing.count++;
-      resolve();
-      return;
-    }
-
-    // Quota exhausted — calculate wait time until the window resets
-    const remainingMs = config.windowMs - (now - existing.windowStart);
-    this.logger.warn(
-      `[QUOTA] ${marketplace.toUpperCase()} quota exhausted (${existing.count}/${config.maxRequests}). ` +
-        `Waiting ${remainingMs}ms for window reset...`,
+    const client = await this.queue.client;
+    client.defineCommand('acquireQuota', { numberOfKeys: 1, lua: ACQUIRE_SCRIPT });
+    const key = `${this.queue.opts.prefix}:quota:${marketplace.toLowerCase()}:${accountId}`;
+    const waitMs = Number(
+      await client.runCommand('acquireQuota', [key, limit.max, limit.windowMs, randomUUID()]),
     );
-
-    setTimeout(() => {
-      this.tryAcquireSlot(marketplace, config, resolve);
-    }, remainingMs);
-  }
-
-  /**
-   * Returns current quota utilisation stats for all tracked marketplaces.
-   * Useful for monitoring endpoints.
-   */
-  getQuotaStats(): Record<string, { used: number; max: number; windowMs: number; utilisation: string }> {
-    const now = Date.now();
-    const stats: Record<string, { used: number; max: number; windowMs: number; utilisation: string }> = {};
-
-    for (const [key, config] of Object.entries(this.configs)) {
-      const bucket = this.buckets.get(key);
-      const isWindowActive = bucket && now - bucket.windowStart < config.windowMs;
-      const used = isWindowActive ? bucket!.count : 0;
-
-      stats[key] = {
-        used,
-        max: config.maxRequests,
-        windowMs: config.windowMs,
-        utilisation: `${Math.round((used / config.maxRequests) * 100)}%`,
-      };
-    }
-
-    return stats;
+    if (waitMs > 0) throw new QuotaExceededError(`${marketplace}/${accountId}`, waitMs);
   }
 }

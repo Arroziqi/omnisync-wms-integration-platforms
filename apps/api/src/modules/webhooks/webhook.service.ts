@@ -1,4 +1,4 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, QueryFailedError } from 'typeorm';
 import * as crypto from 'crypto';
@@ -11,6 +11,7 @@ import {
   WebhookDeliveryLogEntity,
   DeliveryLogStatus,
 } from '../../database/entities/webhook-delivery-log.entity';
+import { isValidWebhookSignature } from '../marketplace/webhook-signature';
 import { OrderSyncQueueService } from '../orders/order-sync-queue.service';
 import { MarketplaceAccountEntity } from '../../database/entities/marketplace-account.entity';
 import { NotificationService } from '../notifications/notification.service';
@@ -20,16 +21,6 @@ import { NotificationService } from '../notifications/notification.service';
  * Events older than this are rejected as potential replay attacks.
  */
 const WEBHOOK_REPLAY_WINDOW_SECONDS = 300; // 5 minutes
-
-/**
- * Marketplace-specific HMAC shared secrets.
- * In production: load from ConfigService / secrets manager.
- */
-const WEBHOOK_SECRETS: Record<string, string> = {
-  tiktok: process.env.TIKTOK_WEBHOOK_SECRET || 'tiktok-webhook-dev-secret',
-  shopee: process.env.SHOPEE_WEBHOOK_SECRET || 'shopee-webhook-dev-secret',
-  lazada: process.env.LAZADA_WEBHOOK_SECRET || 'lazada-webhook-dev-secret',
-};
 
 /**
  * Maps raw marketplace event strings to our internal WebhookEventType enum.
@@ -90,34 +81,32 @@ export class WebhookService {
   async processWebhook(params: {
     marketplace: string;
     rawBody: string;
-    signatureHeader: string;
-    timestampHeader?: string;
+    signatureHeader: string | undefined;
     payload: Record<string, any>;
   }): Promise<{ received: boolean; message: string }> {
     const startTime = Date.now();
-    const { marketplace, rawBody, signatureHeader, timestampHeader, payload } = params;
+    const { marketplace, rawBody, signatureHeader, payload } = params;
 
     this.logger.log(`[WEBHOOK] Incoming ${marketplace.toUpperCase()} webhook event`);
 
     // ── STEP 1: Signature Validation ─────────────────────────────────────────
-    const signatureValid = this.validateSignature(marketplace, rawBody, signatureHeader);
+    const signatureValid = isValidWebhookSignature(marketplace, rawBody, signatureHeader);
     if (!signatureValid) {
       this.logger.warn(`[WEBHOOK] REJECTED — Invalid HMAC signature for ${marketplace.toUpperCase()} webhook`);
-      // We still acknowledge receipt to the marketplace to prevent retries for auth failures
       throw new BadRequestException('Webhook signature validation failed');
     }
     this.logger.log(`[WEBHOOK] Signature verified for ${marketplace.toUpperCase()} webhook`);
 
     // ── STEP 2: Replay Attack Prevention ─────────────────────────────────────
-    const timestampMs = this.extractTimestamp(payload, timestampHeader);
-    if (timestampMs) {
-      const ageSeconds = (Date.now() - timestampMs) / 1000;
-      if (ageSeconds > WEBHOOK_REPLAY_WINDOW_SECONDS) {
-        this.logger.warn(
-          `[WEBHOOK] REJECTED — Replay attack detected. Payload is ${Math.round(ageSeconds)}s old (limit: ${WEBHOOK_REPLAY_WINDOW_SECONDS}s)`,
-        );
-        throw new BadRequestException('Webhook rejected: payload timestamp is too old (replay attack prevention)');
-      }
+    // Only the timestamp inside the signed body counts; a header could be changed freely.
+    const timestampMs = this.extractTimestamp(payload);
+    if (timestampMs === null) {
+      throw new BadRequestException('Webhook rejected: payload has no timestamp');
+    }
+    const ageSeconds = Math.abs(Date.now() - timestampMs) / 1000;
+    if (ageSeconds > WEBHOOK_REPLAY_WINDOW_SECONDS) {
+      this.logger.warn(`[WEBHOOK] REJECTED: payload is ${Math.round(ageSeconds)}s away from now`);
+      throw new BadRequestException('Webhook rejected: payload timestamp is too old (replay attack prevention)');
     }
 
     // ── STEP 3: Classify Event Type ──────────────────────────────────────────
@@ -148,12 +137,18 @@ export class WebhookService {
     } catch (err: any) {
       // Unique constraint violation = duplicate event
       if (err instanceof QueryFailedError && err.message.includes('duplicate key')) {
-        this.logger.warn(
-          `[WEBHOOK] DUPLICATE EVENT IGNORED — Idempotency key already processed: ${idempotencyKey}`,
-        );
-        return { received: true, message: 'Duplicate event ignored (already processed)' };
+        const existing = await this.webhookEventRepo.findOne({
+          where: { marketplace, idempotencyKey },
+        });
+        if (existing?.status !== WebhookEventStatus.FAILED) {
+          this.logger.warn(`[WEBHOOK] DUPLICATE EVENT IGNORED: ${idempotencyKey}`);
+          return { received: true, message: 'Duplicate event ignored (already processed)' };
+        }
+        // The first delivery failed on our side, so let the redelivery try again.
+        webhookEvent = existing;
+      } else {
+        throw err;
       }
-      throw err;
     }
 
     // ── STEP 5: State Transition Safeguards + Queue Publisher ───────────────
@@ -164,7 +159,11 @@ export class WebhookService {
 
       const result = await this.dispatchWebhookEvent(webhookEvent, payload);
 
-      webhookEvent.status = WebhookEventStatus.PROCESSED;
+      // The dispatcher may already have marked the event IGNORED
+      if (webhookEvent.status === WebhookEventStatus.PROCESSING) {
+        webhookEvent.status = WebhookEventStatus.PROCESSED;
+      }
+      webhookEvent.errorMessage = null;
       await this.webhookEventRepo.save(webhookEvent);
 
       await this.logDelivery({
@@ -203,8 +202,8 @@ export class WebhookService {
         error: err.message,
       });
 
-      // Return acknowledgement to marketplace to prevent infinite retries on application errors
-      return { received: true, message: 'Webhook received; processing encountered an error' };
+      // A non-2xx answer makes the marketplace deliver the event again.
+      throw new ServiceUnavailableException('Webhook could not be processed; please redeliver');
     }
   }
 
@@ -243,6 +242,7 @@ export class WebhookService {
           `[WEBHOOK] Account ${account.id} is ${account.status}. Rejecting order event to enforce state transitions.`,
         );
 
+        event.status = WebhookEventStatus.IGNORED;
         return {
           action: 'IGNORED_INACTIVE_ACCOUNT',
           detail: `Account status is "${account.status}" — only active accounts may receive order events`,
@@ -252,8 +252,7 @@ export class WebhookService {
       // Extract the affected order number from the payload (marketplace-specific parsing)
       const orderNumber = this.extractOrderNumber(marketplace, payload);
 
-      // Enqueue order-specific sync job into the sequential RxJS queue
-      this.syncQueue.addSyncJob(account.id, orderNumber);
+      await this.syncQueue.addSyncJob(account.id, orderNumber);
 
       return {
         action: 'ENQUEUED_ORDER_SYNC',
@@ -289,46 +288,6 @@ export class WebhookService {
   }
 
   /**
-   * Validates the HMAC-SHA256 signature from the marketplace against our shared secret.
-   *
-   * In simulation mode (no real signature header), we skip validation to allow
-   * local dev/testing without requiring actual marketplace credentials.
-   */
-  validateSignature(marketplace: string, rawBody: string, signatureHeader: string): boolean {
-    // Simulation mode: skip validation if no signature provided (for dev/testing)
-    if (!signatureHeader || signatureHeader === 'simulated') {
-      this.logger.warn(`[WEBHOOK] Signature validation BYPASSED — simulation mode (marketplace: ${marketplace})`);
-      return true;
-    }
-
-    const secret = WEBHOOK_SECRETS[marketplace.toLowerCase()];
-    if (!secret) {
-      this.logger.error(`[WEBHOOK] No webhook secret configured for marketplace: ${marketplace}`);
-      return false;
-    }
-
-    try {
-      const expectedSignature = crypto
-        .createHmac('sha256', secret)
-        .update(rawBody, 'utf8')
-        .digest('hex');
-
-      // Use timingSafeEqual to prevent timing-based signature oracle attacks
-      const expectedBuffer = Buffer.from(expectedSignature, 'hex');
-      const receivedBuffer = Buffer.from(signatureHeader.replace(/^sha256=/, ''), 'hex');
-
-      if (expectedBuffer.length !== receivedBuffer.length) {
-        return false;
-      }
-
-      return crypto.timingSafeEqual(expectedBuffer, receivedBuffer);
-    } catch (err) {
-      this.logger.error(`[WEBHOOK] Signature comparison error: ${err}`);
-      return false;
-    }
-  }
-
-  /**
    * Builds a marketplace-specific unique idempotency key for duplicate event detection.
    */
   private buildIdempotencyKey(
@@ -336,14 +295,8 @@ export class WebhookService {
     payload: Record<string, any>,
     rawEventType: string,
   ): string {
-    // Extract the marketplace-native event ID if available
-    const eventId =
-      payload.message_id ||
-      payload.event_id ||
-      payload.order_id ||
-      payload.orderId ||
-      payload.data?.order_id ||
-      null;
+    // An order ID is not enough: one order has several status changes over time.
+    const eventId = payload.message_id || payload.event_id || null;
 
     if (eventId) {
       return `${marketplace}:${rawEventType}:${eventId}`;
@@ -359,23 +312,8 @@ export class WebhookService {
     return `${marketplace}:${rawEventType}:hash_${payloadHash}`;
   }
 
-  /**
-   * Extracts the Unix timestamp from the payload or request header.
-   * Returns null if no timestamp can be determined.
-   */
-  private extractTimestamp(
-    payload: Record<string, any>,
-    timestampHeader?: string,
-  ): number | null {
-    // Try header first (some marketplaces send X-Timestamp in seconds)
-    if (timestampHeader) {
-      const parsed = parseInt(timestampHeader, 10);
-      if (!isNaN(parsed)) {
-        return parsed < 1e12 ? parsed * 1000 : parsed; // convert seconds → ms
-      }
-    }
-
-    // Try payload fields
+  /** Returns the payload's Unix timestamp in milliseconds, or null when it has none. */
+  private extractTimestamp(payload: Record<string, any>): number | null {
     const rawTs = payload.timestamp || payload.ts || payload.created_time || payload.message_time;
     if (rawTs) {
       const parsed = parseInt(rawTs, 10);

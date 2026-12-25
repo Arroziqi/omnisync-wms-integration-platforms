@@ -6,14 +6,14 @@ import { ProductsService } from './products.service';
 import { ProductEntity } from '../../database/entities/product.entity';
 import { ProductVariantEntity } from '../../database/entities/product-variant.entity';
 import { MarketplaceProductEntity, SyncStatus } from '../../database/entities/marketplace-product.entity';
-import { ProductSyncQueueService } from './product-sync-queue.service';
+import { ListingSyncQueueService } from '../listing-sync/listing-sync-queue.service';
 
 describe('ProductsService', () => {
   let service: ProductsService;
   let productRepo: jest.Mocked<Repository<ProductEntity>>;
   let variantRepo: jest.Mocked<Repository<ProductVariantEntity>>;
   let mappingRepo: jest.Mocked<Repository<MarketplaceProductEntity>>;
-  let syncQueue: jest.Mocked<ProductSyncQueueService>;
+  let listingQueue: jest.Mocked<ListingSyncQueueService>;
 
   beforeEach(async () => {
     const mockProductRepo = {
@@ -49,7 +49,7 @@ describe('ProductsService', () => {
     };
 
     const mockSyncQueue = {
-      addSyncJob: jest.fn(),
+      enqueueForProduct: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -68,7 +68,7 @@ describe('ProductsService', () => {
           useValue: mockMappingRepo,
         },
         {
-          provide: ProductSyncQueueService,
+          provide: ListingSyncQueueService,
           useValue: mockSyncQueue,
         },
       ],
@@ -78,7 +78,7 @@ describe('ProductsService', () => {
     productRepo = module.get(getRepositoryToken(ProductEntity));
     variantRepo = module.get(getRepositoryToken(ProductVariantEntity));
     mappingRepo = module.get(getRepositoryToken(MarketplaceProductEntity));
-    syncQueue = module.get(ProductSyncQueueService);
+    listingQueue = module.get(ListingSyncQueueService);
   });
 
   afterEach(() => {
@@ -147,7 +147,7 @@ describe('ProductsService', () => {
 
       expect(mappingRepo.create).toHaveBeenCalled();
       expect(mappingRepo.save).toHaveBeenCalled();
-      expect(syncQueue.addSyncJob).toHaveBeenCalledWith('prod_uuid', 'acc_uuid');
+      expect(listingQueue.enqueueForProduct).toHaveBeenCalledWith('prod_uuid');
       expect(result.syncStatus).toBe(SyncStatus.PENDING);
     });
   });
@@ -167,9 +167,7 @@ describe('ProductsService', () => {
 
       await service.triggerProductSync('prod_uuid');
 
-      expect(syncQueue.addSyncJob).toHaveBeenCalledTimes(2);
-      expect(syncQueue.addSyncJob).toHaveBeenNthCalledWith(1, 'prod_uuid', 'acc1');
-      expect(syncQueue.addSyncJob).toHaveBeenNthCalledWith(2, 'prod_uuid', 'acc2');
+      expect(listingQueue.enqueueForProduct).toHaveBeenCalledWith('prod_uuid');
     });
   });
 });

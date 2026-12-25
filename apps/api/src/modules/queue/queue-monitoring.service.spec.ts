@@ -4,12 +4,22 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { QueueMonitoringService } from './queue-monitoring.service';
 import { SyncJobEntity } from '../../database/entities/sync-job.entity';
 import { FailedJobEntity, FailedJobStatus } from '../../database/entities/failed-job.entity';
-import { ORDER_SYNC_QUEUE } from './queue.constants';
+import { LISTING_SYNC_QUEUE, ORDER_SYNC_QUEUE } from './queue.constants';
+import { SyncJobDispatcher } from './sync-job-dispatcher.service';
 
 const mockQueue = {
   getJobCounts: jest.fn(),
   getJob: jest.fn(),
+  remove: jest.fn(),
 };
+
+const mockListingQueue = {
+  getJobCounts: jest.fn(),
+  getJob: jest.fn(),
+  remove: jest.fn(),
+};
+
+const mockDispatcher = { enqueue: jest.fn() };
 
 const mockSyncJobRepo = {
   count: jest.fn(),
@@ -36,6 +46,8 @@ describe('QueueMonitoringService', () => {
           provide: getQueueToken(ORDER_SYNC_QUEUE),
           useValue: mockQueue,
         },
+        { provide: getQueueToken(LISTING_SYNC_QUEUE), useValue: mockListingQueue },
+        { provide: SyncJobDispatcher, useValue: mockDispatcher },
         {
           provide: getRepositoryToken(SyncJobEntity),
           useValue: mockSyncJobRepo,
@@ -51,6 +63,15 @@ describe('QueueMonitoringService', () => {
   });
 
   describe('getQueueStats', () => {
+    it('reports that Redis is unavailable instead of showing plain zeros', async () => {
+      mockQueue.getJobCounts.mockRejectedValue(new Error('ECONNREFUSED'));
+      mockListingQueue.getJobCounts.mockResolvedValue({});
+      mockSyncJobRepo.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+      mockFailedJobRepo.count.mockResolvedValue(0);
+
+      expect((await service.getQueueStats()).redisAvailable).toBe(false);
+    });
+
     it('should return combined BullMQ queue stats and DB counts', async () => {
       // Arrange
       mockQueue.getJobCounts.mockResolvedValue({
@@ -61,6 +82,7 @@ describe('QueueMonitoringService', () => {
         failed: 5,
         paused: 0,
       });
+      mockListingQueue.getJobCounts.mockResolvedValue({ waiting: 1, failed: 2 });
 
       mockSyncJobRepo.count
         .mockResolvedValueOnce(100) // totalSyncJobs
@@ -72,11 +94,12 @@ describe('QueueMonitoringService', () => {
       const result = await service.getQueueStats();
 
       // Assert
-      expect(result.queue.waiting).toBe(3);
+      expect(result.redisAvailable).toBe(true);
+      expect(result.queue.waiting).toBe(4);
       expect(result.queue.active).toBe(2);
       expect(result.queue.delayed).toBe(1);
       expect(result.queue.completed).toBe(50);
-      expect(result.queue.failed).toBe(5);
+      expect(result.queue.failed).toBe(7);
       expect(result.queue.paused).toBe(0);
       expect(result.db.totalSyncJobs).toBe(100);
       expect(result.db.completedJobs).toBe(80);
@@ -129,28 +152,63 @@ describe('QueueMonitoringService', () => {
   });
 
   describe('retryFailedJob', () => {
-    it('should re-enqueue and update DB record on success', async () => {
-      const mockJob = { retry: jest.fn().mockResolvedValue(undefined) };
-      mockQueue.getJob.mockResolvedValue(mockJob);
-      mockFailedJobRepo.update.mockResolvedValue(undefined);
+    const record = {
+      id: 'db-uuid-1',
+      bullJobId: 'bull-job-123',
+      queueName: LISTING_SYNC_QUEUE,
+      status: FailedJobStatus.DEAD,
+      jobData: { syncJobId: 'bull-job-123', accountId: 'acc', marketplace: 'tiktok' },
+    };
+
+    it('retries the job in its own queue with fresh attempts', async () => {
+      const job = { retry: jest.fn().mockResolvedValue(undefined) };
+      mockFailedJobRepo.findOne.mockResolvedValue(record);
+      mockListingQueue.getJob.mockResolvedValue(job);
 
       const result = await service.retryFailedJob('bull-job-123');
 
       expect(result.requeued).toBe(true);
-      expect(mockJob.retry).toHaveBeenCalledWith('failed');
+      expect(job.retry).toHaveBeenCalledWith(
+        'failed',
+        expect.objectContaining({ resetAttemptsMade: true }),
+      );
+      expect(mockQueue.getJob).not.toHaveBeenCalled();
       expect(mockFailedJobRepo.update).toHaveBeenCalledWith(
-        { bullJobId: 'bull-job-123' },
+        { id: 'db-uuid-1' },
         expect.objectContaining({ status: FailedJobStatus.RETRIED }),
       );
     });
 
-    it('should return requeued:false if job not found in BullMQ', async () => {
-      mockQueue.getJob.mockResolvedValue(null);
+    it('rebuilds the job from the stored data when Redis lost it', async () => {
+      mockFailedJobRepo.findOne.mockResolvedValue(record);
+      mockListingQueue.getJob.mockResolvedValue(undefined);
 
-      const result = await service.retryFailedJob('non-existent-job');
+      expect((await service.retryFailedJob('bull-job-123')).requeued).toBe(true);
+      expect(mockDispatcher.enqueue).toHaveBeenCalledWith(
+        LISTING_SYNC_QUEUE,
+        'bull-job-123',
+        record.jobData,
+      );
+    });
 
-      expect(result.requeued).toBe(false);
-      expect(result.message).toContain('not found');
+    it('leaves the record dead when Redis is down', async () => {
+      mockFailedJobRepo.findOne.mockResolvedValue(record);
+      mockListingQueue.getJob.mockRejectedValue(new Error('ECONNREFUSED'));
+
+      await expect(service.retryFailedJob('bull-job-123')).rejects.toThrow('was not re-enqueued');
+      expect(mockFailedJobRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('does not retry a job twice', async () => {
+      mockFailedJobRepo.findOne.mockResolvedValue({ ...record, status: FailedJobStatus.RETRIED });
+      expect((await service.retryFailedJob('bull-job-123')).requeued).toBe(false);
+      expect(mockListingQueue.getJob).not.toHaveBeenCalled();
+    });
+
+    it('returns requeued:false for an unknown job', async () => {
+      mockFailedJobRepo.findOne.mockResolvedValue(null);
+      const result = await service.retryFailedJob('missing');
+      expect(result).toEqual({ requeued: false, message: 'Failed job missing not found' });
     });
   });
 
@@ -159,15 +217,16 @@ describe('QueueMonitoringService', () => {
       const mockRecord = {
         id: 'db-uuid-1',
         bullJobId: 'bull-123',
+        queueName: ORDER_SYNC_QUEUE,
         status: FailedJobStatus.DEAD,
       };
       mockFailedJobRepo.findOne.mockResolvedValue(mockRecord);
-      mockQueue.getJob.mockResolvedValue({ remove: jest.fn() });
       mockFailedJobRepo.update.mockResolvedValue(undefined);
 
       const result = await service.discardFailedJob('db-uuid-1');
 
       expect(result.discarded).toBe(true);
+      expect(mockQueue.remove).toHaveBeenCalledWith('bull-123');
       expect(mockFailedJobRepo.update).toHaveBeenCalledWith(
         { id: 'db-uuid-1' },
         { status: FailedJobStatus.DISCARDED },

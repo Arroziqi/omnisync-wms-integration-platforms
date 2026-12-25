@@ -66,14 +66,14 @@ export class WebhookEventEntity {
 
   /**
    * HMAC signature header value from the marketplace request.
-   * Used to verify authenticity; NOT stored for production security (nullable for MVP simulation).
+   * Kept for debugging rejected or disputed deliveries.
    */
   @Column({ name: 'signature_header', type: 'varchar', nullable: true })
   signatureHeader: string;
 
   /**
    * Idempotency key: used to detect and reject duplicate events.
-   * Typically: marketplace + event_id or marketplace + order_number + event_type.
+   * Typically: marketplace + event type + event ID, or a hash of the payload when there is no ID.
    */
   @Column({ name: 'idempotency_key', type: 'varchar' })
   idempotencyKey: string;
@@ -94,7 +94,7 @@ export class WebhookEventEntity {
    * Error message if processing failed.
    */
   @Column({ name: 'error_message', type: 'text', nullable: true })
-  errorMessage: string;
+  errorMessage: string | null;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;

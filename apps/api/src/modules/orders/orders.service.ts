@@ -107,7 +107,7 @@ export class OrdersService {
     this.logger.log(`Enqueuing manual resync for order ${order.orderNumber} (ID: ${id})`);
     
     // Add sync job specifically for this order
-    this.syncQueue.addSyncJob(order.marketplaceAccountId, order.orderNumber);
+    await this.syncQueue.addSyncJob(order.marketplaceAccountId, order.orderNumber);
 
     return {
       success: true,
@@ -133,7 +133,7 @@ export class OrdersService {
 
     this.logger.log(`Triggering bulk order sync for ${activeAccounts.length} stores.`);
     for (const acc of activeAccounts) {
-      this.syncQueue.addSyncJob(acc.id);
+      await this.syncQueue.addSyncJob(acc.id);
     }
 
     return {
@@ -206,7 +206,7 @@ export class OrdersService {
     await this.failureRepo.save(failure);
 
     // Enqueue
-    this.syncQueue.addSyncJob(failure.marketplaceAccountId, failure.orderNumber);
+    await this.syncQueue.addSyncJob(failure.marketplaceAccountId, failure.orderNumber);
 
     return {
       success: true,
@@ -236,7 +236,7 @@ export class OrdersService {
       failure.retryCount += 1;
       await this.failureRepo.save(failure);
 
-      this.syncQueue.addSyncJob(failure.marketplaceAccountId, failure.orderNumber);
+      await this.syncQueue.addSyncJob(failure.marketplaceAccountId, failure.orderNumber);
     }
 
     return {

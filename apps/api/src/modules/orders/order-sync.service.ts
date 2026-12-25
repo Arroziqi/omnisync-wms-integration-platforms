@@ -1,81 +1,73 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { OrderEntity, OrderStatus, PaymentStatus } from '../../database/entities/order.entity';
 import { OrderItemEntity } from '../../database/entities/order-item.entity';
-import { MarketplaceAccountEntity } from '../../database/entities/marketplace-account.entity';
 import { ProductVariantEntity } from '../../database/entities/product-variant.entity';
 import { InventoryEntity } from '../../database/entities/inventory.entity';
 import { InventoryMovementEntity, MovementType } from '../../database/entities/inventory-movement.entity';
 import { WarehouseEntity } from '../../database/entities/warehouse.entity';
 import { OrderSyncFailureEntity, SyncFailureStatus } from '../../database/entities/order-sync-failure.entity';
+import { ListingSyncQueueService } from '../listing-sync/listing-sync-queue.service';
+import { ExternalOrder } from '../marketplace/interfaces/marketplace-connector.interface';
+import { MarketplaceGateway } from '../marketplace/marketplace-gateway.service';
+
+const HISTORY_DAYS = 30;
 
 @Injectable()
 export class OrderSyncService {
   private readonly logger = new Logger(OrderSyncService.name);
 
   constructor(
-    @InjectRepository(OrderEntity)
-    private readonly orderRepo: Repository<OrderEntity>,
-    @InjectRepository(OrderItemEntity)
-    private readonly itemRepo: Repository<OrderItemEntity>,
-    @InjectRepository(MarketplaceAccountEntity)
-    private readonly accountRepo: Repository<MarketplaceAccountEntity>,
-    @InjectRepository(ProductVariantEntity)
-    private readonly variantRepo: Repository<ProductVariantEntity>,
     @InjectRepository(OrderSyncFailureEntity)
     private readonly failureRepo: Repository<OrderSyncFailureEntity>,
     private readonly dataSource: DataSource,
+    private readonly gateway: MarketplaceGateway,
+    private readonly listingQueue: ListingSyncQueueService,
   ) {}
 
+  /** Fetches one order and saves it. Throws on any failure so the job is retried. */
+  async syncOrder(accountId: string, orderNumber: string): Promise<void> {
+    const order = await this.gateway.call(accountId, (connector, store) =>
+      connector.fetchOrder(store, orderNumber),
+    );
+    await this.saveOrder(accountId, order);
+  }
+
   /**
-   * Syncs orders from a specific marketplace account (handling both near-real-time and historical).
+   * Fetches the last 30 days page by page. One bad order does not stop the rest:
+   * it is recorded in order_sync_failures, where it can be retried on its own.
    */
-  async syncOrdersForAccount(
+  async syncRecentOrders(
     accountId: string,
-    specificOrderNumber?: string,
-  ): Promise<boolean> {
-    const account = await this.accountRepo.findOne({ where: { id: accountId } });
-    if (!account) {
-      this.logger.error(`Sync orders failed: Account with ID ${accountId} not found`);
-      return false;
-    }
+    startCursor?: string | null,
+    onPageDone?: (nextCursor: string) => Promise<void>,
+  ): Promise<void> {
+    const since = new Date(Date.now() - HISTORY_DAYS * 24 * 60 * 60 * 1000);
+    let cursor = startCursor ?? null;
 
-    try {
-      this.logger.log(
-        `Starting order sync for ${account.marketplace.toUpperCase()} store "${account.sellerName}" (ID: ${accountId})`,
+    do {
+      const page = await this.gateway.call(accountId, (connector, store) =>
+        connector.fetchOrders(store, { since, cursor }),
       );
-
-      // Fetch external order data (real or simulated)
-      const externalOrders = await this.fetchExternalOrders(account, specificOrderNumber);
-      
-      this.logger.log(`Fetched ${externalOrders.length} external orders to synchronize.`);
-
-      let hasFailures = false;
-      for (const extOrder of externalOrders) {
+      for (const order of page.orders) {
         try {
-          await this.syncSingleOrder(accountId, extOrder);
-          // If this order successfully synced, resolve its failure log
-          await this.resolveFailure(accountId, extOrder.order_number);
-        } catch (err: any) {
-          this.logger.error(`Failed to sync individual order ${extOrder.order_number}: ${err.message}`);
-          await this.recordFailure(accountId, extOrder, err.message);
-          hasFailures = true;
+          await this.saveOrder(accountId, order);
+        } catch (err) {
+          this.logger.error(`Order ${order.orderNumber} was not saved: ${err.message}`);
+          await this.recordFailure(accountId, order, err.message);
         }
       }
+      cursor = page.nextCursor;
+      if (cursor) await onPageDone?.(cursor);
+    } while (cursor);
+  }
 
-      if (hasFailures) {
-        this.logger.warn(`Order sync completed with failures for account ${accountId}.`);
-        // We still return true to represent that the sync process ran successfully, 
-        // but individual failures are persisted and managed separately.
-      } else {
-        this.logger.log(`Successfully completed order sync for account ${accountId}!`);
-      }
-      return true;
-    } catch (err: any) {
-      this.logger.error(`Failed to execute order sync for account ${accountId}: ${err.message}`, err.stack);
-      return false;
-    }
+  /** Saves the order and its stock changes, then pushes the new stock to every store. */
+  private async saveOrder(accountId: string, order: ExternalOrder): Promise<void> {
+    const changedVariantIds = await this.syncSingleOrder(accountId, order);
+    await this.resolveFailure(accountId, order.orderNumber);
+    await this.listingQueue.enqueueForVariants(changedVariantIds);
   }
 
   /**
@@ -83,11 +75,11 @@ export class OrderSyncService {
    */
   private async recordFailure(
     accountId: string,
-    extOrder: any,
+    extOrder: ExternalOrder,
     errorMessage: string,
   ): Promise<void> {
-    const orderNumber = extOrder.order_number;
-    const customerName = extOrder.customer_name || 'Unknown';
+    const orderNumber = extOrder.orderNumber;
+    const customerName = extOrder.customerName || 'Unknown';
 
     let failure = await this.failureRepo.findOne({
       where: { marketplaceAccountId: accountId, orderNumber },
@@ -136,14 +128,10 @@ export class OrderSyncService {
   /**
    * Transforms and syncs a single order payload into our local DB, using transactions to maintain stock logic.
    */
-  private async syncSingleOrder(accountId: string, extOrder: any): Promise<void> {
-    const orderNumber = extOrder.order_number;
+  private async syncSingleOrder(accountId: string, extOrder: ExternalOrder): Promise<string[]> {
+    const orderNumber = extOrder.orderNumber;
 
-    if (extOrder.simulate_failure) {
-      throw new Error(extOrder.failure_reason || 'Simulated marketplace integration error');
-    }
-
-    await this.dataSource.transaction(async (manager) => {
+    return this.dataSource.transaction(async (manager) => {
       // 1. Check for duplicate/existing order
       let order = await manager.findOne(OrderEntity, {
         where: { orderNumber },
@@ -151,20 +139,20 @@ export class OrderSyncService {
       });
 
       const oldStatus = order ? order.orderStatus : null;
-      const newStatus = extOrder.order_status as OrderStatus;
+      const newStatus = extOrder.status as OrderStatus;
 
       // Prepare order header data
       const orderData = {
         marketplaceAccountId: accountId,
         orderNumber,
-        customerName: extOrder.customer_name,
-        customerPhone: extOrder.customer_phone,
-        customerAddress: extOrder.customer_address,
+        customerName: extOrder.customerName,
+        customerPhone: extOrder.customerPhone,
+        customerAddress: extOrder.customerAddress,
         orderStatus: newStatus,
-        paymentStatus: extOrder.payment_status as PaymentStatus,
-        totalAmount: extOrder.total_amount,
+        paymentStatus: extOrder.paymentStatus as PaymentStatus,
+        totalAmount: extOrder.totalAmount,
         currency: extOrder.currency || 'IDR',
-        marketplaceCreatedAt: new Date(extOrder.marketplace_created_at),
+        marketplaceCreatedAt: new Date(extOrder.createdAt),
       };
 
       if (order) {
@@ -179,15 +167,16 @@ export class OrderSyncService {
         this.logger.log(`[SYNC] Created new order ${orderNumber} with status "${newStatus}".`);
 
         // Create order items
+        const variantIds = await this.findVariantIds(manager, extOrder);
         const itemsToCreate = [];
         for (const extItem of extOrder.items) {
           const item = manager.create(OrderItemEntity, {
             orderId: order.id,
-            productVariantId: extItem.product_variant_id || null,
-            productName: extItem.product_name,
+            productVariantId: variantIds.get(extItem.sku) ?? null,
+            productName: extItem.productName,
             quantity: extItem.quantity,
             price: extItem.price,
-            subtotal: extItem.subtotal,
+            subtotal: extItem.price * extItem.quantity,
           });
           itemsToCreate.push(item);
         }
@@ -196,7 +185,7 @@ export class OrderSyncService {
       }
 
       // 2. STOCK RESERVATION / INVENTORY INTEGRATION LOGIC
-      await this.handleInventoryStockTransition(manager, order, oldStatus, newStatus);
+      return this.handleInventoryStockTransition(manager, order, oldStatus, newStatus);
     });
   }
 
@@ -204,11 +193,12 @@ export class OrderSyncService {
    * Transitions inventory stock locks/reservations based on order status change.
    */
   private async handleInventoryStockTransition(
-    manager: any,
+    manager: EntityManager,
     order: OrderEntity,
     oldStatus: OrderStatus | null,
     newStatus: OrderStatus,
-  ): Promise<void> {
+  ): Promise<string[]> {
+    const changedVariantIds: string[] = [];
     // We synchronize inventory with default warehouse WH-JKT-01 if it exists, or fall back to the first warehouse found.
     let warehouse = await manager.findOne(WarehouseEntity, { where: { code: 'WH-JKT-01' } });
     if (!warehouse) {
@@ -216,27 +206,25 @@ export class OrderSyncService {
     }
     if (!warehouse) {
       this.logger.warn(`No warehouse facilities found in system. Skipping stock reservation logic.`);
-      return;
+      return changedVariantIds;
     }
 
     for (const item of order.items) {
       if (!item.productVariantId) continue;
 
-      // Load/create inventory level for variant
-      let inventory = await manager.findOne(InventoryEntity, {
+      // Lock the row so two orders for the same item cannot overwrite each other's change
+      const inventory = await manager.findOne(InventoryEntity, {
         where: { warehouseId: warehouse.id, variantId: item.productVariantId },
+        lock: { mode: 'pessimistic_write' },
       });
 
       if (!inventory) {
-        inventory = manager.create(InventoryEntity, {
-          warehouseId: warehouse.id,
-          variantId: item.productVariantId,
-          quantity: 100, // Standard initial seed stock for simulation
-          reserved: 0,
-          available: 100,
-        });
-        inventory = await manager.save(InventoryEntity, inventory);
+        this.logger.warn(
+          `Order ${order.orderNumber}: ${item.productName} has no stock record in ${warehouse.code}; nothing reserved.`,
+        );
+        continue;
       }
+      const availableBefore = inventory.available;
 
       // Stock logic state machine
       if (oldStatus === null) {
@@ -332,104 +320,21 @@ export class OrderSyncService {
           );
         }
       }
+
+      if (inventory.available !== availableBefore) changedVariantIds.push(item.productVariantId);
     }
+
+    return changedVariantIds;
   }
 
-  /**
-   * Fetches remote order data from the marketplace. Simulates realistic payloads for MVP.
-   */
-  private async fetchExternalOrders(
-    account: MarketplaceAccountEntity,
-    specificOrderNumber?: string,
-  ): Promise<any[]> {
-    const isMockAccount =
-      account.accessToken.includes('mock-') || account.sellerId.includes('_seller_');
-
-    if (!isMockAccount) {
-      this.logger.log(`Executing real marketplace integration endpoints...`);
-      // Standard return of mock list as stub for actual API
-    }
-
-    // SIMULATION MODE
-    // Discover active variants in DB to create real link mapping
-    const activeVariants = await this.variantRepo.find({ relations: { product: true } });
-
-    const generatedOrders = [];
-    const seedNames = ['Ahmad Arroziqi', 'Budi Santoso', 'Siti Rahma', 'Dewi Lestari', 'Joko Widodo', 'Rian Hidayat'];
-    const seedPhones = ['081234567890', '085712345678', '089988887777', '081122223333', '081399998888', '085244445555'];
-    const seedAddresses = [
-      'Kawasan Menteng Raya No. 45, Jakarta Pusat, DKI Jakarta',
-      'Rungkut Asri Timur V/23, Surabaya, Jawa Timur',
-      'Dago Elok Blok C3, Bandung, Jawa Barat',
-      'Kaliurang KM 7.5, Depok, Sleman, Yogyakarta',
-      'Sudirman Hill Residence Suite 18, Jakarta Selatan, DKI Jakarta',
-      'Gatot Subroto No. 120, Semarang, Jawa Tengah',
-    ];
-
-    const orderNumbers = specificOrderNumber
-      ? [specificOrderNumber]
-      : [
-          `${account.marketplace.substring(0, 2).toUpperCase()}-2026-${Math.floor(100000 + Math.random() * 900000)}`,
-          `${account.marketplace.substring(0, 2).toUpperCase()}-2026-${Math.floor(100000 + Math.random() * 900000)}`,
-          `${account.marketplace.substring(0, 2).toUpperCase()}-2026-${Math.floor(100000 + Math.random() * 900000)}`,
-        ];
-
-    for (let i = 0; i < orderNumbers.length; i++) {
-      const orderNum = orderNumbers[i];
-      const randomSeed = Math.floor(Math.random() * seedNames.length);
-
-      // Select random item variant or create simulated item
-      const itemVariant = activeVariants.length > 0 
-        ? activeVariants[Math.floor(Math.random() * activeVariants.length)]
-        : null;
-
-      const qty = Math.floor(1 + Math.random() * 3);
-      const price = itemVariant ? Number(itemVariant.price) : 150000; // IDR currency default
-      const subtotal = price * qty;
-      const shippingFee = 15000;
-      const totalAmount = subtotal + shippingFee;
-
-      const items = [
-        {
-          product_variant_id: itemVariant ? itemVariant.id : null,
-          product_name: itemVariant 
-            ? `${itemVariant.product?.name} — ${itemVariant.variantName}`
-            : 'Premium Ergonomic Office Chair',
-          quantity: qty,
-          price,
-          subtotal,
-        },
-      ];
-
-      // Random status
-      const statuses = [OrderStatus.PENDING, OrderStatus.SHIPPED, OrderStatus.DELIVERED];
-      const orderStatus = statuses[Math.floor(Math.random() * statuses.length)];
-      const paymentStatus = orderStatus === OrderStatus.PENDING 
-        ? PaymentStatus.PENDING 
-        : PaymentStatus.PAID;
-
-      // 1 out of 3 generated orders will fail in bulk mode
-      const simulateFailure = !specificOrderNumber && i === 1;
-      const failureReason = simulateFailure
-        ? 'Marketplace API rate limit exceeded'
-        : undefined;
-
-      generatedOrders.push({
-        order_number: orderNum,
-        customer_name: seedNames[randomSeed],
-        customer_phone: seedPhones[randomSeed],
-        customer_address: seedAddresses[randomSeed],
-        order_status: orderStatus,
-        payment_status: paymentStatus,
-        total_amount: totalAmount,
-        currency: 'IDR',
-        marketplace_created_at: new Date(Date.now() - i * 3600000).toISOString(),
-        items,
-        simulate_failure: simulateFailure,
-        failure_reason: failureReason,
-      });
-    }
-
-    return generatedOrders;
+  /** Matches order lines to local variants by SKU. Unknown SKUs are kept without a link. */
+  private async findVariantIds(
+    manager: EntityManager,
+    order: ExternalOrder,
+  ): Promise<Map<string, string>> {
+    const variants = await manager.find(ProductVariantEntity, {
+      where: { variantSku: In(order.items.map((i) => i.sku)) },
+    });
+    return new Map(variants.map((v) => [v.variantSku, v.id]));
   }
 }
