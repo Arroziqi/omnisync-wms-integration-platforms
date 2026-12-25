@@ -3,6 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { MoreThan } from 'typeorm';
 import { AuthService } from './auth.service';
 import { UserEntity } from '../../database/entities/user.entity';
 import { RefreshTokenEntity } from '../../database/entities/refresh-token.entity';
@@ -30,7 +31,7 @@ const mockUserRepository = {
 const mockRefreshTokenRepository = {
   save: jest.fn(),
   update: jest.fn(),
-  createQueryBuilder: jest.fn(),
+  findOne: jest.fn(),
 };
 
 const mockJwtService = {
@@ -122,16 +123,45 @@ describe('AuthService', () => {
   // ─── refreshToken ────────────────────────────────────────────────────────────
 
   describe('refreshToken', () => {
-    it('throws UnauthorizedException for invalid token', async () => {
-      mockRefreshTokenRepository.createQueryBuilder.mockReturnValue({
-        where: jest.fn().mockReturnThis(),
-        andWhere: jest.fn().mockReturnThis(),
-        getMany: jest.fn().mockResolvedValue([]),
+    it('looks the token up by its hash, without scanning other tokens', async () => {
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
+      const { refresh_token } = await service.login(MOCK_USER_EMAIL, plainPassword);
+      const saved = mockRefreshTokenRepository.save.mock.calls[0][0];
+      mockRefreshTokenRepository.findOne.mockImplementation(async ({ where }) =>
+        where.tokenHash === saved.tokenHash ? saved : null,
+      );
+
+      expect(saved.tokenHash).not.toContain(refresh_token);
+      await expect(service.refreshToken(refresh_token)).resolves.toEqual({
+        access_token: 'mock.jwt.token',
       });
+      await expect(service.refreshToken(`${refresh_token}x`)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('only accepts tokens that are neither revoked nor expired', async () => {
+      mockRefreshTokenRepository.findOne.mockResolvedValue(null);
 
       await expect(service.refreshToken('invalid-token')).rejects.toThrow(
         UnauthorizedException,
       );
+      const { where } = mockRefreshTokenRepository.findOne.mock.calls[0][0];
+      expect(where).toMatchObject({ isRevoked: false, expiresAt: MoreThan(expect.any(Date)) });
+    });
+  });
+
+  // ─── logout ─────────────────────────────────────────────────────────────────
+
+  describe('logout', () => {
+    it('revokes the token only when it belongs to the user', async () => {
+      mockRefreshTokenRepository.findOne.mockResolvedValue({ id: 'token-1' });
+
+      await service.logout(MOCK_USER_ID, 'some-token');
+
+      const { where } = mockRefreshTokenRepository.findOne.mock.calls[0][0];
+      expect(where.userId).toBe(MOCK_USER_ID);
+      expect(mockRefreshTokenRepository.update).toHaveBeenCalledWith('token-1', { isRevoked: true });
     });
   });
 });
