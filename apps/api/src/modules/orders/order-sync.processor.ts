@@ -32,7 +32,10 @@ export class OrderSyncProcessor extends WorkerHost {
   }
 
   @OnWorkerEvent('failed')
-  onFailed(job: Job<OrderSyncJobData> | undefined, error: Error): Promise<void> {
-    return this.lifecycle.onFailed(job, error);
+  async onFailed(job: Job<OrderSyncJobData> | undefined, error: Error): Promise<void> {
+    const isDead = await this.lifecycle.onFailed(job, error);
+    if (isDead && job?.data.orderNumber) {
+      await this.orders.reopenFailure(job.data.accountId, job.data.orderNumber, error.message);
+    }
   }
 }

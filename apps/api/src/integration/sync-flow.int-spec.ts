@@ -18,6 +18,8 @@ import { MarketplaceService } from '../modules/marketplace/marketplace.service';
 import { OrderSyncQueueService } from '../modules/orders/order-sync-queue.service';
 import { LISTING_SYNC_QUEUE } from '../modules/queue/queue.constants';
 import { QueueMonitoringService } from '../modules/queue/queue-monitoring.service';
+import { OrderSyncFailureEntity, SyncFailureStatus } from '../database/entities/order-sync-failure.entity';
+import { OrdersService } from '../modules/orders/orders.service';
 import { startTestApp, TestApp, waitFor } from './test-app';
 
 const TIKTOK = 'demo-tiktok-01';
@@ -174,6 +176,23 @@ describe('Sync pipeline (PostgreSQL + Redis + mock marketplace over HTTP)', () =
 
     expect((await t.app.get(QueueMonitoringService).retryFailedJob(jobId)).requeued).toBe(true);
     await jobDone({ id: jobId });
+  });
+
+  it('puts a failed order back on the list when its retry fails too', async () => {
+    const failures = repo(OrderSyncFailureEntity);
+    const failure = await failures.save({
+      marketplaceAccountId: accounts[TIKTOK].id,
+      orderNumber: 'TT-0000', // the marketplace does not know it, so the retry gets a 404
+      customerName: 'Sample',
+      errorMessage: 'first error',
+      status: SyncFailureStatus.FAILED,
+      retryCount: 0,
+    });
+    await t.app.get(OrdersService).resyncFailedOrder(failure.id);
+    const reopened = await waitFor('the failure to reopen', () =>
+      failures.findOneBy({ id: failure.id, status: SyncFailureStatus.FAILED }),
+    );
+    expect(reopened).toMatchObject({ retryCount: 1, errorMessage: expect.stringContaining('404') });
   });
 
   it('does not retry an error that cannot succeed', async () => {

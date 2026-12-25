@@ -109,6 +109,14 @@ export class OrderSyncService {
     }
   }
 
+  /** A retry that failed for good puts the order back on the list of failed orders. */
+  async reopenFailure(accountId: string, orderNumber: string, errorMessage: string): Promise<void> {
+    await this.failureRepo.update(
+      { marketplaceAccountId: accountId, orderNumber, status: SyncFailureStatus.RETRYING },
+      { status: SyncFailureStatus.FAILED, errorMessage },
+    );
+  }
+
   /**
    * Marks a previously failed sync log as resolved or deletes it.
    */

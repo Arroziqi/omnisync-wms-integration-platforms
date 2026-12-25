@@ -28,7 +28,7 @@ export class ListingSyncProcessor extends WorkerHost {
   }
 
   @OnWorkerEvent('failed')
-  onFailed(job: Job<ListingSyncJobData> | undefined, error: Error): Promise<void> {
-    return this.lifecycle.onFailed(job, error);
+  async onFailed(job: Job<ListingSyncJobData> | undefined, error: Error): Promise<void> {
+    await this.lifecycle.onFailed(job, error);
   }
 }

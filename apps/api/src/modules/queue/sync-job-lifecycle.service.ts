@@ -65,12 +65,15 @@ export class SyncJobLifecycle {
     });
   }
 
-  /** Call from the worker's "failed" event, which BullMQ emits after every failed attempt. */
-  async onFailed<T extends SyncJobData>(job: Job<T> | undefined, error: Error): Promise<void> {
-    if (!job) return;
+  /**
+   * Call from the worker's "failed" event, which BullMQ emits after every failed attempt.
+   * Resolves to true when the job is dead.
+   */
+  async onFailed<T extends SyncJobData>(job: Job<T> | undefined, error: Error): Promise<boolean> {
+    if (!job) return false;
     const isFinal =
       error.name === 'UnrecoverableError' || job.attemptsMade >= (job.opts.attempts ?? 1);
-    if (!isFinal) return;
+    if (!isFinal) return false;
 
     try {
       const record = await this.writeDeadLetter(job, error);
@@ -90,6 +93,7 @@ export class SyncJobLifecycle {
       // The job stays in BullMQ's failed set, so it is not lost.
       this.logger.error(`Could not write the dead letter of job ${job.id}: ${err}`);
     }
+    return true;
   }
 
   /** One row per job: a retried job that dies again reuses its row. */

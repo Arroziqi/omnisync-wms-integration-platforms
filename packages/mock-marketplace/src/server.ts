@@ -201,6 +201,9 @@ export class MockMarketplace {
       case 'GET /__mock/state':
         return { stores: this.stores.map(withoutTokens), orders: this.orders, calls: this.calls };
       case 'POST /__mock/faults':
+        if (!(body?.times > 0 && body?.status >= 400)) {
+          throw new HttpError(400, 'Expected {"times": 1 or more, "status": 400 or more, "pathPrefix"?}');
+        }
         this.failNext(body);
         return { ok: true };
       case 'DELETE /__mock/faults':
