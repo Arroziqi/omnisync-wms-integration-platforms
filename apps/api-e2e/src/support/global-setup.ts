@@ -9,9 +9,14 @@ module.exports = async function () {
   // Start services that that the app needs to run (e.g. database, docker-compose, etc.).
   console.log('\nSetting up...\n');
 
+  // The API creates the tables when it starts
+  const host = process.env.HOST ?? 'localhost';
+  const port = process.env.PORT ? Number(process.env.PORT) : (process.env.API_PORT ? Number(process.env.API_PORT) : 3001);
+  await waitForPortOpen(port, { host });
+
   // Enforce consistent admin credentials state in DB
   const dbClient = new Client({
-    connectionString: 'postgresql://postgres:root@localhost:5432/omnisync_db',
+    connectionString: process.env.DATABASE_URL,
   });
   try {
     await dbClient.connect();
@@ -50,9 +55,6 @@ module.exports = async function () {
     await dbClient.end();
   }
 
-  const host = process.env.HOST ?? 'localhost';
-  const port = process.env.PORT ? Number(process.env.PORT) : (process.env.API_PORT ? Number(process.env.API_PORT) : 3001);
-  await waitForPortOpen(port, { host });
 
   // Hint: Use `globalThis` to pass variables to global teardown.
   globalThis.__TEARDOWN_MESSAGE__ = '\nTearing down...\n';

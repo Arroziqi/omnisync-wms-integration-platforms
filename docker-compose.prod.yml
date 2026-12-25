@@ -77,7 +77,7 @@ services:
       --appendonly yes
       --appendfsync everysec
       --maxmemory 256mb
-      --maxmemory-policy allkeys-lru'
+      --maxmemory-policy noeviction'
     deploy:
       resources:
         limits:
@@ -103,13 +103,14 @@ services:
       NODE_ENV: production
       LOG_LEVEL: warn
       PORT: 3000
-      DATABASE_URL: postgresql://${POSTGRES_USER:-omnisync}:_DB_PASSWORD_PLACEHOLDER_@postgres:5432/${POSTGRES_DB:-omnisync_db}?schema=public
+      DATABASE_URL: postgresql://${POSTGRES_USER:-omnisync}:_DB_PASSWORD_PLACEHOLDER_@postgres:5432/${POSTGRES_DB:-omnisync_db}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       JWT_EXPIRATION: ${JWT_EXPIRATION:-1d}
       TIKTOK_APP_KEY: ${TIKTOK_APP_KEY}
       SHOPEE_PARTNER_ID: ${SHOPEE_PARTNER_ID}
       LAZADA_APP_KEY: ${LAZADA_APP_KEY}
+      MARKETPLACE_MODE: live
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
       THROTTLE_TTL: ${THROTTLE_TTL:-60}
       THROTTLE_LIMIT: ${THROTTLE_LIMIT:-100}
@@ -136,6 +137,10 @@ services:
         delay: 5s
         max_attempts: 3
 
+  # The mock server is for local development only
+  mock-marketplace:
+    profiles: [never]
+
   # ──────────────────────────────────────────────────────────────────────────
   # Next.js Web — production hardening
   # ──────────────────────────────────────────────────────────────────────────
@@ -145,7 +150,6 @@ services:
     environment:
       NODE_ENV: production
       NEXT_TELEMETRY_DISABLED: 1
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
     read_only: true
     tmpfs:
       - /tmp

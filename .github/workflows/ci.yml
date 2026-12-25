@@ -115,19 +115,109 @@ jobs:
         run: npx nx affected --target=build --configuration=production --parallel=3
 
   # ──────────────────────────────────────────────
+  # Job 4: Sync flow against real PostgreSQL and Redis, with the mock marketplace
+  # ──────────────────────────────────────────────
+  integration:
+    name: 🔄 Integration & API E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: omnisync
+          POSTGRES_PASSWORD: ci_only_password
+          POSTGRES_DB: omnisync_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U omnisync -d omnisync_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://omnisync:ci_only_password@localhost:5432/omnisync_test
+      DATABASE_URL: postgresql://omnisync:ci_only_password@localhost:5432/omnisync_e2e
+      REDIS_HOST: localhost
+      REDIS_PORT: '6379'
+      JWT_SECRET: ci-only-jwt-secret
+      TIKTOK_WEBHOOK_SECRET: ci-only-webhook-secret
+      NX_DAEMON: 'false'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run integration tests
+        run: npx nx run api:test-integration
+
+      - name: Seed a second database
+        run: |
+          PGPASSWORD=ci_only_password createdb -h localhost -U omnisync omnisync_e2e
+          npx nx run api:seed
+
+      - name: Run API end-to-end tests
+        run: npx nx run api-e2e:e2e
+
+  # ──────────────────────────────────────────────
+  # Job 5: The documented Docker setup starts and answers
+  # ──────────────────────────────────────────────
+  compose:
+    name: 🐳 Docker Compose Smoke Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start the stack
+        run: |
+          cp .env.example .env
+          docker compose build
+          docker compose up -d --wait --wait-timeout 180
+
+      - name: Seed and use it
+        run: |
+          docker compose run --rm seed
+          curl -fsS http://localhost:3001/health
+          curl -fsS http://localhost/health
+          curl -fsS -o /dev/null http://localhost:3000/login
+          curl -fsS http://localhost:4010/health
+          curl -fsS -H 'Content-Type: application/json' \
+            -d '{"email":"admin@omnisync.io","password":"Secret123!"}' \
+            http://localhost/api/v1/auth/login | grep -q access_token
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --tail 80
+
+  # ──────────────────────────────────────────────
   # Status Check — single required check for branch protection
   # ──────────────────────────────────────────────
   ci-success:
     name: ✅ CI Passed
     runs-on: ubuntu-latest
-    needs: [lint, test, build]
+    needs: [lint, test, build, integration, compose]
     if: always()
     steps:
       - name: Check all jobs succeeded
         run: |
           if [[ "${{ needs.lint.result }}" != "success" || \
                 "${{ needs.test.result }}" != "success" || \
-                "${{ needs.build.result }}" != "success" ]]; then
+                "${{ needs.build.result }}" != "success" || \
+                "${{ needs.integration.result }}" != "success" || \
+                "${{ needs.compose.result }}" != "success" ]]; then
             echo "One or more CI jobs failed."
             exit 1
           fi
