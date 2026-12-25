@@ -132,13 +132,21 @@ export class OrdersService {
     }
 
     this.logger.log(`Triggering bulk order sync for ${activeAccounts.length} stores.`);
+    let queued = 0;
     for (const acc of activeAccounts) {
-      await this.syncQueue.addSyncJob(acc.id);
+      try {
+        await this.syncQueue.addSyncJob(acc.id);
+        queued++;
+      } catch (err) {
+        // A store removed since the query above must not stop the others.
+        if (!(err instanceof NotFoundException)) throw err;
+        this.logger.warn(`Skipped store ${acc.id}: it was removed meanwhile`);
+      }
     }
 
     return {
       success: true,
-      message: `Successfully enqueued order synchronization for ${activeAccounts.length} channels.`,
+      message: `Successfully enqueued order synchronization for ${queued} channels.`,
     };
   }
 

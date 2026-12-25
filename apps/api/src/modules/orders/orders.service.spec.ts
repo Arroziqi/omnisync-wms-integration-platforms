@@ -125,6 +125,28 @@ describe('OrdersService', () => {
     });
   });
 
+  describe('syncAllAccounts', () => {
+    const stores = ['a', 'b', 'c'].map((id) => ({ id, status: 'active' })) as any[];
+
+    it('still queues the other stores when one was removed meanwhile', async () => {
+      accountRepo.find.mockResolvedValue(stores);
+      syncQueue.addSyncJob
+        .mockResolvedValueOnce('job-a')
+        .mockRejectedValueOnce(new NotFoundException())
+        .mockResolvedValueOnce('job-c');
+
+      const result = await service.syncAllAccounts();
+      expect(syncQueue.addSyncJob).toHaveBeenCalledWith('c');
+      expect(result.message).toContain('for 2 channels');
+    });
+
+    it('reports an unavailable queue', async () => {
+      accountRepo.find.mockResolvedValue(stores);
+      syncQueue.addSyncJob.mockRejectedValueOnce(new Error('queue down'));
+      await expect(service.syncAllAccounts()).rejects.toThrow('queue down');
+    });
+  });
+
   describe('resyncFailedOrder', () => {
     it('should trigger enqueue retry and return success', async () => {
       const failure = {
