@@ -154,6 +154,16 @@ export class QueueMonitoringService {
       return { requeued: false, message: `Job ${bullJobId} was already ${record.status}` };
     }
 
+    // Before the job is queued: a worker may finish it, and write its result, at once.
+    // The status condition lets only one of two simultaneous retries through.
+    const claim = await this.failedJobRepo.update(
+      { id: record.id, status: FailedJobStatus.DEAD },
+      { status: FailedJobStatus.RETRIED, retriedAt: new Date() },
+    );
+    if (!claim.affected) {
+      return { requeued: false, message: `Job ${bullJobId} is no longer dead` };
+    }
+
     const queueName = record.queueName as SyncQueueName;
     try {
       const job = await withTimeout(this.queues[queueName].getJob(bullJobId), REDIS_TIMEOUT_MS);
@@ -167,14 +177,14 @@ export class QueueMonitoringService {
         await this.dispatcher.enqueue(queueName, bullJobId, record.jobData as SyncJobData);
       }
     } catch (err: any) {
+      await this.failedJobRepo.update(
+        { id: record.id },
+        { status: FailedJobStatus.DEAD, retriedAt: null },
+      );
       this.logger.error(`[QUEUE-MONITOR] Retry of job ${bullJobId} failed: ${err.message}`);
       throw new ServiceUnavailableException(`Job ${bullJobId} was not re-enqueued: ${err.message}`);
     }
 
-    await this.failedJobRepo.update(
-      { id: record.id },
-      { status: FailedJobStatus.RETRIED, retriedAt: new Date() },
-    );
     return { requeued: true, message: `Job ${bullJobId} has been re-enqueued for processing` };
   }
 
@@ -183,6 +193,14 @@ export class QueueMonitoringService {
     const record = await this.failedJobRepo.findOne({ where: { id } });
     if (!record) {
       return { discarded: false, message: `Failed job record ${id} not found` };
+    }
+    // A retried job may be running; discarding it now would hide a new failure.
+    const claim = await this.failedJobRepo.update(
+      { id, status: FailedJobStatus.DEAD },
+      { status: FailedJobStatus.DISCARDED },
+    );
+    if (!claim.affected) {
+      return { discarded: false, message: `Failed job ${id} is not dead, so it was not discarded` };
     }
 
     if (record.bullJobId) {
@@ -194,7 +212,6 @@ export class QueueMonitoringService {
       }
     }
 
-    await this.failedJobRepo.update({ id }, { status: FailedJobStatus.DISCARDED });
     return { discarded: true, message: `Failed job ${id} has been discarded` };
   }
 }

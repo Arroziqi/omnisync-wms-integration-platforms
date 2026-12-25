@@ -5,6 +5,8 @@ export default {
   globalTeardown: '<rootDir>/src/support/global-teardown.ts',
   setupFiles: ['<rootDir>/src/support/test-setup.ts'],
   testEnvironment: 'node',
+  // All files share one API and database, and some calls act on every store.
+  maxWorkers: 1,
   transform: {
     '^.+\\.[tj]s$': [
       'ts-jest',

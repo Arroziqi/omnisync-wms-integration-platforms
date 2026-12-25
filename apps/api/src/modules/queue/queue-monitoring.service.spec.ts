@@ -152,6 +152,8 @@ describe('QueueMonitoringService', () => {
   });
 
   describe('retryFailedJob', () => {
+    beforeEach(() => mockFailedJobRepo.update.mockResolvedValue({ affected: 1 }));
+
     const record = {
       id: 'db-uuid-1',
       bullJobId: 'bull-job-123',
@@ -174,8 +176,13 @@ describe('QueueMonitoringService', () => {
       );
       expect(mockQueue.getJob).not.toHaveBeenCalled();
       expect(mockFailedJobRepo.update).toHaveBeenCalledWith(
-        { id: 'db-uuid-1' },
+        { id: 'db-uuid-1', status: FailedJobStatus.DEAD },
         expect.objectContaining({ status: FailedJobStatus.RETRIED }),
+      );
+      // The worker can write DEAD again right away, so nothing may overwrite it later.
+      expect(mockFailedJobRepo.update).toHaveBeenCalledTimes(1);
+      expect(mockFailedJobRepo.update.mock.invocationCallOrder[0]).toBeLessThan(
+        job.retry.mock.invocationCallOrder[0],
       );
     });
 
@@ -196,7 +203,17 @@ describe('QueueMonitoringService', () => {
       mockListingQueue.getJob.mockRejectedValue(new Error('ECONNREFUSED'));
 
       await expect(service.retryFailedJob('bull-job-123')).rejects.toThrow('was not re-enqueued');
-      expect(mockFailedJobRepo.update).not.toHaveBeenCalled();
+      expect(mockFailedJobRepo.update).toHaveBeenLastCalledWith(
+        { id: 'db-uuid-1' },
+        { status: FailedJobStatus.DEAD, retriedAt: null },
+      );
+    });
+
+    it('lets only one of two simultaneous retries through', async () => {
+      mockFailedJobRepo.findOne.mockResolvedValue(record);
+      mockFailedJobRepo.update.mockResolvedValue({ affected: 0 });
+      expect((await service.retryFailedJob('bull-job-123')).requeued).toBe(false);
+      expect(mockListingQueue.getJob).not.toHaveBeenCalled();
     });
 
     it('does not retry a job twice', async () => {
@@ -221,16 +238,24 @@ describe('QueueMonitoringService', () => {
         status: FailedJobStatus.DEAD,
       };
       mockFailedJobRepo.findOne.mockResolvedValue(mockRecord);
-      mockFailedJobRepo.update.mockResolvedValue(undefined);
+      mockFailedJobRepo.update.mockResolvedValue({ affected: 1 });
 
       const result = await service.discardFailedJob('db-uuid-1');
 
       expect(result.discarded).toBe(true);
       expect(mockQueue.remove).toHaveBeenCalledWith('bull-123');
       expect(mockFailedJobRepo.update).toHaveBeenCalledWith(
-        { id: 'db-uuid-1' },
+        { id: 'db-uuid-1', status: FailedJobStatus.DEAD },
         { status: FailedJobStatus.DISCARDED },
       );
+    });
+
+    it('does not discard a job that is being retried', async () => {
+      mockFailedJobRepo.findOne.mockResolvedValue({ id: 'db-uuid-1', bullJobId: 'bull-123' });
+      mockFailedJobRepo.update.mockResolvedValue({ affected: 0 });
+
+      expect((await service.discardFailedJob('db-uuid-1')).discarded).toBe(false);
+      expect(mockQueue.remove).not.toHaveBeenCalled();
     });
 
     it('should return discarded:false when record not found', async () => {

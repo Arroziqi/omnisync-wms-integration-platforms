@@ -122,6 +122,15 @@ describe('Queue Retry & DLQ Management (E2E)', () => {
 
   describe('DELETE /queue/failed-jobs/:id', () => {
     it('should discard and dismiss the DLQ failed job', async () => {
+      // The retry above fails again, because this store has no usable token
+      const status = async () =>
+        (await dbClient.query('SELECT status FROM failed_jobs WHERE id = $1', [testFailedJobId]))
+          .rows[0].status;
+      for (let i = 0; i < 100 && (await status()) !== 'dead'; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      expect(await status()).toBe('dead');
+
       const res = await axios.delete(`/queue/failed-jobs/${testFailedJobId}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
