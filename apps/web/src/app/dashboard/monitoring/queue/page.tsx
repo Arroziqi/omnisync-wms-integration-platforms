@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from 'react';
+import { apiFetch } from '../../../../lib/api-client';
 
 interface QueueStats { waiting: number; active: number; delayed: number; completed: number; failed: number; paused: number }
 interface DbStats { totalSyncJobs: number; completedJobs: number; failedJobs: number; deadJobs: number }
@@ -25,22 +26,19 @@ export default function QueueMonitoringPage() {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
 
-  const api = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-  const token = () => localStorage.getItem('access_token');
-
   const fetchQueue = useCallback(async () => {
     try {
-      const res = await fetch(`${api}/api/v1/queue/stats`, { headers: { Authorization: `Bearer ${token()}` } });
+      const res = await apiFetch('/queue/stats');
       if (res.ok) setQueueData(await res.json());
     } catch { /* noop */ }
-  }, [api]);
+  }, []);
 
   const fetchDlq = useCallback(async (p = 1) => {
     try {
-      const res = await fetch(`${api}/api/v1/queue/failed-jobs?page=${p}&limit=10`, { headers: { Authorization: `Bearer ${token()}` } });
+      const res = await apiFetch(`/queue/failed-jobs?page=${p}&limit=10`);
       if (res.ok) setDlq(await res.json());
     } finally { setLoading(false); }
-  }, [api]);
+  }, []);
 
   useEffect(() => {
     fetchQueue(); fetchDlq(page);
@@ -52,7 +50,7 @@ export default function QueueMonitoringPage() {
 
   const handleRetry = async (bullJobId: string) => {
     try {
-      const res = await fetch(`${api}/api/v1/queue/retry/${bullJobId}`, { method: 'POST', headers: { Authorization: `Bearer ${token()}` } });
+      const res = await apiFetch(`/queue/retry/${bullJobId}`, { method: 'POST' });
       const d = await res.json();
       showToast(d.message || 'Job re-enqueued');
       setTimeout(() => { fetchQueue(); fetchDlq(page); }, 1500);
@@ -61,7 +59,7 @@ export default function QueueMonitoringPage() {
 
   const handleDiscard = async (id: string) => {
     try {
-      const res = await fetch(`${api}/api/v1/queue/failed-jobs/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token()}` } });
+      const res = await apiFetch(`/queue/failed-jobs/${id}`, { method: 'DELETE' });
       const d = await res.json();
       showToast(d.message || 'Job discarded');
       fetchDlq(page);
@@ -87,7 +85,7 @@ export default function QueueMonitoringPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <div>
           <h2 style={{ fontSize: '1.5rem', fontWeight: 700, background: 'linear-gradient(135deg,#f8fafc 30%,#06b6d4)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.02em' }}>Queue & Dead Letter Queue</h2>
-          <p style={{ fontSize: '0.85rem', color: '#64748b', marginTop: 4 }}>Live BullMQ statistics and persistent DLQ management</p>
+          <p style={{ fontSize: '0.85rem', color: '#64748b', marginTop: 4 }}>BullMQ counters and the jobs that used up their retries</p>
         </div>
         <button id="btn-refresh-queue" onClick={() => { fetchQueue(); fetchDlq(page); }} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 10, background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.2)', color: '#6366f1', fontSize: '0.85rem', fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit' }}>
           <svg style={{ width: 14 }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
@@ -125,7 +123,7 @@ export default function QueueMonitoringPage() {
       <div className="glass-card" style={{ padding: 24, background: 'rgba(16,22,38,0.4)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
           <h3 style={{ fontSize: '1rem', fontWeight: 700, background: 'linear-gradient(135deg,#f8fafc 30%,#ef4444)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Dead Letter Queue Records</h3>
-          {dlq && <span style={{ fontSize: '0.82rem', color: '#64748b' }}>{dlq.meta.total} total dead jobs</span>}
+          {dlq && <span style={{ fontSize: '0.82rem', color: '#64748b' }}>{dlq.meta.total} records</span>}
         </div>
 
         {loading ? <div style={{ textAlign: 'center', color: '#64748b', padding: 40 }}>Loading...</div>
@@ -146,18 +144,18 @@ export default function QueueMonitoringPage() {
                         <td style={{ fontSize: '0.82rem', color: '#64748b' }}>{fmtDate(job.createdAt)}</td>
                         <td>
                           <div style={{ display: 'flex', gap: 6 }}>
-                            {job.bullJobId && (
+                            {job.status === 'dead' && job.bullJobId && (
                               <button
                                 id={`btn-retry-${job.id}`}
                                 onClick={() => handleRetry(job.bullJobId!)}
                                 style={{ padding: '5px 12px', borderRadius: 8, background: 'rgba(99,102,241,0.15)', border: '1px solid rgba(99,102,241,0.3)', color: '#818cf8', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}
                               >Retry</button>
                             )}
-                            <button
+                            {job.status === 'dead' && <button
                               id={`btn-discard-${job.id}`}
                               onClick={() => handleDiscard(job.id)}
                               style={{ padding: '5px 12px', borderRadius: 8, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', color: '#ef4444', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}
-                            >Discard</button>
+                            >Discard</button>}
                           </div>
                         </td>
                       </tr>

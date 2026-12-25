@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { apiFetch } from '../../../lib/api-client';
+import { detailHref } from '../../../lib/detail-routes';
 
 interface OrderItem {
   id: string;
@@ -59,18 +61,14 @@ export default function OrdersPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalOrders, setTotalOrders] = useState(0);
 
-  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
   };
 
-  const fetchConnectedAccounts = async (token: string) => {
+  const fetchConnectedAccounts = async () => {
     try {
-      const res = await fetch(`${apiBase}/api/v1/marketplace-accounts`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await apiFetch('/marketplace-accounts');
       if (res.ok) {
         const data = await res.json();
         setAccounts(data);
@@ -82,15 +80,11 @@ export default function OrdersPage() {
 
   const fetchFailedOrders = async () => {
     try {
-      const token = localStorage.getItem('access_token');
-      
       let queryParams = `page=${activeTab === 'FAILED' ? page : 1}&limit=10`;
       if (search) queryParams += `&search=${encodeURIComponent(search)}`;
       if (accountFilter !== 'ALL') queryParams += `&accountId=${accountFilter}`;
 
-      const res = await fetch(`${apiBase}/api/v1/orders/failed?${queryParams}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await apiFetch(`/orders/failed?${queryParams}`);
 
       if (res.ok) {
         const data = await res.json();
@@ -108,16 +102,12 @@ export default function OrdersPage() {
   const fetchOrders = async () => {
     try {
       setLoading(true);
-      const token = localStorage.getItem('access_token');
-      
       let queryParams = `page=${page}&limit=10`;
       if (search) queryParams += `&search=${encodeURIComponent(search)}`;
       if (statusFilter !== 'ALL') queryParams += `&status=${statusFilter.toLowerCase()}`;
       if (accountFilter !== 'ALL') queryParams += `&accountId=${accountFilter}`;
 
-      const res = await fetch(`${apiBase}/api/v1/orders?${queryParams}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await apiFetch(`/orders?${queryParams}`);
 
       if (res.ok) {
         const data = await res.json();
@@ -138,10 +128,7 @@ export default function OrdersPage() {
   };
 
   useEffect(() => {
-    const token = localStorage.getItem('access_token');
-    if (token) {
-      fetchConnectedAccounts(token);
-    }
+    fetchConnectedAccounts();
   }, []);
 
   useEffect(() => {
@@ -174,10 +161,8 @@ export default function OrdersPage() {
   const handleSyncAll = async () => {
     try {
       setSyncing(true);
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/orders/sync-all`, {
+      const res = await apiFetch('/orders/sync-all', {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
       });
 
       const data = await res.json();
@@ -201,10 +186,8 @@ export default function OrdersPage() {
     e.preventDefault();
     e.stopPropagation();
     try {
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/orders/${orderId}/resync`, {
+      const res = await apiFetch(`/orders/${orderId}/resync`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
       });
 
       const data = await res.json();
@@ -227,10 +210,8 @@ export default function OrdersPage() {
     e.stopPropagation();
     try {
       setRetryingFailedId(failedId);
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/orders/failed/${failedId}/resync`, {
+      const res = await apiFetch(`/orders/failed/${failedId}/resync`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
       });
 
       const data = await res.json();
@@ -253,10 +234,8 @@ export default function OrdersPage() {
   const handleBulkRetryFailed = async () => {
     try {
       setRetryingAllFailed(true);
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/orders/failed/bulk-resync`, {
+      const res = await apiFetch('/orders/failed/bulk-resync', {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
       });
 
       const data = await res.json();
@@ -323,7 +302,7 @@ export default function OrdersPage() {
             <div className="metric-icon pending">⌛</div>
           </div>
           <span className="metric-value">{kpiPending}</span>
-          <span className="metric-hint">Awaiting processing</span>
+          <span className="metric-hint">On this page</span>
         </div>
 
         <div className="metric-card glass-card">
@@ -332,7 +311,7 @@ export default function OrdersPage() {
             <div className="metric-icon active">🚚</div>
           </div>
           <span className="metric-value">{kpiShipped + kpiDelivered}</span>
-          <span className="metric-hint">Transit & Delivered status</span>
+          <span className="metric-hint">Shipped or delivered, on this page</span>
         </div>
 
         <div className="metric-card glass-card">
@@ -341,7 +320,7 @@ export default function OrdersPage() {
             <div className="metric-icon cancelled">🚫</div>
           </div>
           <span className="metric-value">{kpiCancelled}</span>
-          <span className="metric-hint">Sync-cancelled listings</span>
+          <span className="metric-hint">On this page</span>
         </div>
 
         <div className={`metric-card glass-card ${failedOrdersCount > 0 ? 'glowing-red' : ''}`}>
@@ -472,7 +451,7 @@ export default function OrdersPage() {
         {loading ? (
           <div className="table-loader">
             <div className="spinner-glow"></div>
-            <span>Syncing and loading orders...</span>
+            <span>Loading orders...</span>
           </div>
         ) : activeTab === 'ALL' && orders.length === 0 ? (
           <div className="empty-state">
@@ -484,7 +463,7 @@ export default function OrdersPage() {
           <div className="empty-state">
             <div className="empty-icon">✓</div>
             <h3>No Failed Syncs Found</h3>
-            <p>All marketplace order synchronizations are executing successfully!</p>
+            <p>Every order the marketplaces reported has been imported.</p>
           </div>
         ) : activeTab === 'ALL' ? (
           <div className="responsive-table-wrapper">
@@ -509,7 +488,7 @@ export default function OrdersPage() {
                   return (
                     <tr key={order.id}>
                       <td className="font-bold">
-                        <Link href={`/dashboard/orders/${order.id}`} className="order-link">
+                        <Link href={detailHref('orders', order.id)} className="order-link">
                           {order.orderNumber}
                         </Link>
                       </td>
@@ -551,7 +530,7 @@ export default function OrdersPage() {
                       </td>
                       <td className="text-right">
                         <div className="action-buttons-group">
-                          <Link href={`/dashboard/orders/${order.id}`} className="btn-view-details">
+                          <Link href={detailHref('orders', order.id)} className="btn-view-details">
                             Details
                           </Link>
                           <button
@@ -622,8 +601,8 @@ export default function OrdersPage() {
                         </div>
                       </td>
                       <td className="font-bold text-center">
-                        <span className={`retry-count-badge ${fail.retryCount >= 3 ? 'max-retries' : ''}`}>
-                          {fail.retryCount} / 3
+                        <span className="retry-count-badge">
+                          {fail.retryCount}
                         </span>
                       </td>
                       <td>

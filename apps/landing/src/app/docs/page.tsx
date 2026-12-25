@@ -1,5 +1,7 @@
 "use client";
 
+import { DEMO_URL } from '../links';
+
 interface GuideCard {
   slug: string;
   title: string;
@@ -14,35 +16,35 @@ const guideCards: GuideCard[] = [
     title: 'Admin Onboarding Guide',
     category: 'GETTING STARTED',
     icon: '🚀',
-    description: 'Establish secure connections, refresh tokens, adjust store products, manage inventory and adjust warehouse levels.',
+    description: 'First steps in the dashboard: stores, products, stock and orders.',
   },
   {
     slug: 'developers/architecture',
-    title: 'High & Low Level Architecture',
+    title: 'Architecture',
     category: 'SYSTEM DESIGN',
     icon: '📐',
-    description: 'Deep dive into decoupled BullMQ async workers, NestJS service models, Outbound Rate Throttling, and signature verification filters.',
+    description: 'The NestJS API, the BullMQ workers, the rate limit and the webhook checks.',
   },
   {
     slug: 'developers/api',
-    title: 'API References & ERD Schema',
+    title: 'API Reference',
     category: 'INTEGRATIONS',
     icon: '📡',
-    description: 'Review 14 operational API endpoints, detailed request/response payloads, security authorization headers, and TypeORM database schemas.',
+    description: 'REST endpoints, payloads and authorization.',
   },
   {
     slug: 'devops',
-    title: 'Production Ops & Deployment',
-    category: 'PRODUCTION',
+    title: 'Deployment',
+    category: 'DEPLOYMENT',
     icon: '📦',
-    description: 'Hardening Ubuntu hosts, setting up Docker Compose production stacks, Let\'s Encrypt SSL Nginx routing, and automated database backups.',
+    description: 'Running the stack with Docker Compose.',
   },
   {
     slug: 'operations',
     title: 'Operational Handbook',
     category: 'ADMINISTRATION',
     icon: '💼',
-    description: 'Manage daily operations, handle incident logs, trigger manual recovery actions, and execute escalation SOP pathways.',
+    description: 'Daily work with the dashboard and recovering failed jobs.',
   },
 ];
 
@@ -51,10 +53,9 @@ export default function DocsPage() {
     <div className="docs-home-container">
       {/* Intro Header Section */}
       <section className="docs-intro-section">
-        <h1 className="docs-home-title">Documentation Hub</h1>
+        <h1 className="docs-home-title">Documentation</h1>
         <p className="docs-home-subtitle">
-          Welcome to the central information portal for the **OmniSync WMS Multi-Channel Integration Platform**.
-          Find deep dives, API references, configuration guides, and onboarding checklists here.
+          How OmniSync is built, how to run it, and what its API offers.
         </p>
       </section>
 
@@ -81,82 +82,47 @@ export default function DocsPage() {
       {/* Structural Pipeline Diagram Block */}
       <section className="architecture-block-section">
         <div className="block-header">
-          <h3>Ecosystem Architecture at a Glance</h3>
-          <p>Decoupled asynchronous event brokers processing multi-channel stock changes and order placements.</p>
+          <h3>Architecture at a Glance</h3>
+          <p>One API process handles requests and runs the queue workers.</p>
         </div>
         <pre className="ascii-architecture glass-card">
-{`                  ┌──────────────────────┐
-                  │    Next.js Admin     │
-                  │      Dashboard       │
-                  └──────────┬───────────┘
-                             │ HTTPS
-                             ▼
-                  ┌──────────────────────┐
-                  │     API Gateway      │
-                  │   (NestJS Gateway)   │
-                  └──────────┬───────────┘
-                             │
-     ┌───────────────────────┼───────────────────────┐
-     ▼                       ▼                       ▼
- ┌──────────────┐   ┌──────────────┐   ┌───────────────┐
- │ Auth Service │   │ Config/Admin │   │ Marketplace   │
- │              │   │   Service    │   │   Service     │
- └──────┬───────┘   └──────┬───────┘   └──────┬────────┘
-        │                  │                  │
-        ▼                  ▼                  ▼
- ┌─────────────────────────────────────────────────────┐
- │                 PostgreSQL Database                 │
- └─────────────────────────────────────────────────────┘
-                            ▲
-                            │ Sync / Logs
- ┌──────────────────────────┴─────────┐
- │          Webhook Service           │◄─────── Incoming Events
- └──────────────────────────┬─────────┘         (TikTok/Shopee/Lazada)
-                            │
-                            ▼
- ┌─────────────────────────────────────────────────────┐
- │              Redis + BullMQ Queue Hub               │
- └──────────────────────────┬──────────────────────────┘
-                            │ Asynchronous Dispatch
-                            ▼
- ┌─────────────────────────────────────────────────────┐
- │                   Worker Clusters                   │
- │   ┌──────────────┐  ┌──────────────┐  ┌──────────┐  │
- │   │ Order Worker │  │Product Worker│  │Inv Worker│  │
- │   └──────┬───────┘  └──────┬───────┘  └────┬─────┘  │
- └──────────┼─────────────────┼───────────────┼────────┘
-            └─────────────────┴───────────────┘
-                              │
-                              ▼
-                  ┌──────────────────────┐
-                  │   Marketplace APIs   │
-                  │ TikTok / Shopee / Laz│
-                  └──────────────────────┘`}
+{`  Marketplaces (mock server)        Next.js dashboard
+        │  webhooks   ▲                    │
+        ▼             │ API calls          ▼
+ ┌─────────────────────────────────────────────────┐
+ │               NestJS API (Express)              │
+ │   REST · auth and roles · webhooks · workers    │
+ └──────────┬───────────────────────────┬──────────┘
+            │ jobs, rate limit          │ data, dead letters
+            ▼                           ▼
+   ┌──────────────────┐       ┌──────────────────┐
+   │  Redis + BullMQ  │       │    PostgreSQL    │
+   └──────────────────┘       └──────────────────┘`}
         </pre>
       </section>
 
       {/* Quick Start Quick Links */}
       <section className="quickstart-checklist">
-        <h3>Administrative Quick Start</h3>
-        <p className="checklist-sub text-muted">A quick guide for operations admins getting familiar with the platform login structure:</p>
+        <h3>Quick Start</h3>
+        <p className="checklist-sub text-muted">Three ways in:</p>
         <div className="quickstart-box glass-card">
           <ul className="qs-items">
             <li>
               <div className="qs-dot note"></div>
               <div>
-                <strong>Default Administrator:</strong> Use email `admin@omnisync.io` and password `Secret123!` to boot into the dashboard.
+                <strong>Look around:</strong> <a href={DEMO_URL}>open the live demo</a>. It needs no login and uses sample data.
               </div>
             </li>
             <li>
               <div className="qs-dot success"></div>
               <div>
-                <strong>Store OAuth setup:</strong> Active Shopee, Lazada, and TikTok integrations require populating client IDs and exchanging callback auth codes.
+                <strong>Run it:</strong> the <a href="/docs/developers/setup">setup guide</a> covers the database, the API and the dashboard.
               </div>
             </li>
             <li>
               <div className="qs-dot cyan"></div>
               <div>
-                <strong>Failed jobs queue:</strong> Critical failures collect securely inside NestJS PostgreSQL DLQ worker tables for safe manual re-push operations.
+                <strong>See a failure:</strong> open Queue &amp; DLQ in the demo and retry a dead job.
               </div>
             </li>
           </ul>
@@ -169,6 +135,10 @@ export default function DocsPage() {
           display: flex;
           flex-direction: column;
           gap: 40px;
+        }
+
+        .qs-items a {
+          color: #818cf8;
         }
 
         .docs-intro-section {

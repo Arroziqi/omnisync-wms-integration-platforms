@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from 'react';
+import { apiFetch } from '../../lib/api-client';
 
 interface DashboardMetrics {
   orders: { totalToday: number; totalAll: number };
@@ -16,12 +17,8 @@ export default function DashboardPage() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const fetchMetrics = useCallback(async () => {
-    const token = localStorage.getItem('access_token');
     try {
-      const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-      const res = await fetch(`${apiBase}/api/v1/monitoring/dashboard`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch('/monitoring/dashboard');
       if (res.ok) {
         const data = await res.json();
         setMetrics(data);
@@ -40,13 +37,12 @@ export default function DashboardPage() {
     return () => clearInterval(interval);
   }, [fetchMetrics]);
 
+  // Jobs that used up their retries are "dead", not "failed": both count against the rate.
+  const unsuccessfulJobs = (metrics?.syncJobs.failed ?? 0) + (metrics?.syncJobs.dead ?? 0);
+  const finishedJobs = (metrics?.syncJobs.completed ?? 0) + unsuccessfulJobs;
   const syncSuccessRate =
-    metrics && metrics.syncJobs.completed + metrics.syncJobs.failed > 0
-      ? (
-          (metrics.syncJobs.completed /
-            (metrics.syncJobs.completed + metrics.syncJobs.failed)) *
-          100
-        ).toFixed(1) + '%'
+    metrics && finishedJobs > 0
+      ? ((metrics.syncJobs.completed / finishedJobs) * 100).toFixed(1) + '%'
       : '—';
 
   const cards = [
@@ -64,7 +60,7 @@ export default function DashboardPage() {
       glowColor: 'rgba(99,102,241,0.15)',
     },
     {
-      title: 'Queue Health',
+      title: 'Active Sync Jobs',
       value: loading ? '...' : (metrics?.syncJobs.active ?? 0),
       sub: `${metrics?.syncJobs.pending ?? 0} pending · ${metrics?.syncJobs.dead ?? 0} dead`,
       icon: (
@@ -81,7 +77,7 @@ export default function DashboardPage() {
     {
       title: 'Sync Success Rate',
       value: loading ? '...' : syncSuccessRate,
-      sub: `${metrics?.syncJobs.failed ?? 0} failed jobs`,
+      sub: `${unsuccessfulJobs} failed or dead jobs`,
       icon: (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />

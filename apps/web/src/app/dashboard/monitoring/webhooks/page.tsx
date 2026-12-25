@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from 'react';
+import { apiFetch } from '../../../../lib/api-client';
 
 interface WebhookEvent {
   id: string;
@@ -52,15 +53,12 @@ export default function WebhookMonitoringPage() {
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
-  const api = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-
   const fetchStats = useCallback(async () => {
-    const token = localStorage.getItem('access_token');
     try {
-      const res = await fetch(`${api}/api/v1/monitoring/webhook-stats`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await apiFetch('/monitoring/webhook-stats');
       if (res.ok) { setStats(await res.json()); setLastUpdated(new Date()); }
     } finally { setLoading(false); }
-  }, [api]);
+  }, []);
 
   useEffect(() => { fetchStats(); const t = setInterval(fetchStats, 30000); return () => clearInterval(t); }, [fetchStats]);
 
@@ -81,7 +79,7 @@ export default function WebhookMonitoringPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <div>
           <h2 style={{ fontSize: '1.5rem', fontWeight: 700, background: 'linear-gradient(135deg,#f8fafc 30%,#06b6d4)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.02em' }}>Webhook Events</h2>
-          <p style={{ fontSize: '0.85rem', color: '#64748b', marginTop: 4 }}>Real-time marketplace webhook event monitoring — auto-refreshes every 30s</p>
+          <p style={{ fontSize: '0.85rem', color: '#64748b', marginTop: 4 }}>Marketplace webhooks and what each one triggered. Refreshes every 30 seconds.</p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {lastUpdated && <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Updated {lastUpdated.toLocaleTimeString()}</span>}

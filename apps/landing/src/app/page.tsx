@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
+import { DEMO_URL, REPO_URL } from './links';
 
 export default function IndexPage() {
   const [_mounted, setMounted] = useState(false);
@@ -40,14 +41,15 @@ export default function IndexPage() {
             <a href="#features">Features</a>
             <a href="#marketplaces">Marketplaces</a>
             <a href="#architecture">Architecture</a>
-            <a href="#benefits">Benefits</a>
-            <a href="/business-overview">Business ROI</a>
+            <a href="#status">What is real</a>
+            <a href="/business-overview">Use cases</a>
             <a href="/docs">Docs Hub</a>
           </nav>
 
           <div className="nav-actions">
-            <a href="http://localhost:3000/login" className="btn-primary nav-btn">
-              <span>Access Portal</span>
+            <a href={REPO_URL} className="btn-secondary nav-btn nav-github" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href={DEMO_URL} className="btn-primary nav-btn">
+              <span>Open live demo</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="btn-icon">
                 <path d="M5 12h14M12 5l7 7-7 7" />
               </svg>
@@ -63,28 +65,29 @@ export default function IndexPage() {
             <svg viewBox="0 0 24 24" fill="currentColor" width="12" height="12" style={{ marginRight: '4px' }}>
               <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
             </svg>
-            <span>v1.2 Enterprise Ready</span>
+            <span>Portfolio project</span>
           </div>
 
           <h1 className="hero-title">
-            Enterprise-Grade <br />
-            <span className="gradient-text">WMS & Marketplace Integration</span>
+            One warehouse, <br />
+            <span className="gradient-text">many marketplaces</span>
           </h1>
 
           <p className="hero-subtitle">
-            OmniSync bridges the gap between your Warehouse Management System and major e-commerce platforms. 
-            Automate stock updates, synchronize orders, and monitor operations with zero drop rates.
+            OmniSync pulls marketplace orders into a warehouse system, pushes stock back to every listing,
+            and shows you the jobs that failed so you can retry them. The demo runs in your browser with
+            sample data, no login needed.
           </p>
 
           <div className="hero-ctas">
-            <a href="http://localhost:3000/login" className="btn-primary hero-btn">
-              <span>Launch Dashboard</span>
+            <a href={DEMO_URL} className="btn-primary hero-btn">
+              <span>Open live demo</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="btn-icon">
                 <path d="M5 12h14M12 5l7 7-7 7" />
               </svg>
             </a>
-            <a href="#features" className="btn-secondary hero-btn">
-              Explore Features
+            <a href={REPO_URL} className="btn-secondary hero-btn" target="_blank" rel="noopener noreferrer">
+              View source on GitHub
             </a>
           </div>
         </div>
@@ -98,34 +101,34 @@ export default function IndexPage() {
                 <span className="dot dot-yellow"></span>
                 <span className="dot dot-green"></span>
               </div>
-              <div className="mockup-title">OmniSync Central Controller</div>
+              <div className="mockup-title">Illustration, sample data</div>
             </div>
             <div className="mockup-body">
               <div className="dashboard-grid">
                 <div className="dashboard-stat glass-card">
-                  <div className="stat-label">SYSTEM HEALTH</div>
-                  <div className="stat-val text-success">99.98%</div>
+                  <div className="stat-label">SAMPLE ORDERS</div>
+                  <div className="stat-val text-success">36</div>
                   <div className="stat-progress success-bg"></div>
                 </div>
                 <div className="dashboard-stat glass-card">
-                  <div className="stat-label">TOTAL SYNCED JOB</div>
-                  <div className="stat-val text-primary">148.9K</div>
+                  <div className="stat-label">SAMPLE STORES</div>
+                  <div className="stat-val text-primary">3</div>
                   <div className="stat-progress primary-bg"></div>
                 </div>
                 <div className="dashboard-stat glass-card">
-                  <div className="stat-label">QUEUED EVENT</div>
-                  <div className="stat-val text-cyan">0 active</div>
+                  <div className="stat-label">JOB ATTEMPTS</div>
+                  <div className="stat-val text-cyan">5 max</div>
                   <div className="stat-progress cyan-bg"></div>
                 </div>
               </div>
 
               {/* Console log sync simulation */}
               <div className="console-panel">
-                <div className="console-line"><span className="c-tag info">INFO</span> [Order Sync Queue] Processing Job #87291: TikTok Shop Order #TS-992...</div>
-                <div className="console-line"><span className="c-tag success">SUCCESS</span> [Order Sync Queue] Job #87291 completed. Status updated in WMS database.</div>
-                <div className="console-line"><span className="c-tag info">INFO</span> [Inventory Sync] Event detected: SKU "OMNI-SHOE-01" stock changed: 42 {"\u2192"} 39.</div>
-                <div className="console-line"><span className="c-tag info">INFO</span> [Inventory Sync] Dispatching updates to [Shopee, Lazada, TikTok Shop]...</div>
-                <div className="console-line"><span className="c-tag success">SUCCESS</span> [Inventory Sync] Shopee, Lazada, and TikTok Shop successfully synced.</div>
+                <div className="console-line"><span className="c-tag info">JOB</span> Fetching order SP-1014, attempt 1 of 5</div>
+                <div className="console-line"><span className="c-tag info">WAIT</span> HTTP 503 from the marketplace, trying again with backoff</div>
+                <div className="console-line"><span className="c-tag info">DEAD</span> Attempt 5 of 5 failed, moved to the dead-letter table</div>
+                <div className="console-line"><span className="c-tag info">RETRY</span> Retried from the dashboard</div>
+                <div className="console-line"><span className="c-tag success">DONE</span> Order SP-1014 imported, stock reserved</div>
               </div>
             </div>
           </div>
@@ -135,45 +138,45 @@ export default function IndexPage() {
       {/* Problem & Solution Statement */}
       <section className="problem-solution-section" id="solution">
         <div className="section-header">
-          <h2 className="section-title">Bridging The Operational Gap</h2>
-          <p className="section-subtitle">Why major warehouses trust OmniSync for multi-channel commerce execution.</p>
+          <h2 className="section-title">The Problem It Works On</h2>
+          <p className="section-subtitle">Selling the same stock in several places goes wrong in predictable ways.</p>
         </div>
 
         <div className="problem-solution-grid">
           <div className="prob-sol-card glass-card prob-card">
             <div className="card-tag badge badge-error">The Chaos</div>
-            <h3>Disjointed Operations</h3>
+            <h3>Stores Updated by Hand</h3>
             <ul className="list-items">
               <li>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-                <span><strong>Overselling & Stockouts:</strong> Delayed updates lead to negative reviews and penalizations.</span>
+                <span><strong>Overselling & Stockouts:</strong> A sale in one store is not reflected in the others in time.</span>
               </li>
               <li>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-                <span><strong>API Quota Limits:</strong> Direct loops exhaust API quotas causing webhook synchronization blackouts.</span>
+                <span><strong>API Quota Limits:</strong> Calling a marketplace too often gets requests rejected.</span>
               </li>
               <li>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
-                <span><strong>Silent Failures:</strong> Lost webhook payloads from marketplaces without retry queues.</span>
+                <span><strong>Silent Failures:</strong> A webhook or API call fails and nobody notices.</span>
               </li>
             </ul>
           </div>
 
           <div className="prob-sol-card glass-card sol-card">
             <div className="card-tag badge badge-success">The Solution</div>
-            <h3>Real-Time Event Automation</h3>
+            <h3>Queued, Retried, Visible</h3>
             <ul className="list-items">
               <li>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                <span><strong>Instant Sync Updates:</strong> Less than 2s latency for inventory adjustment dispatches.</span>
+                <span><strong>Stock Pushes:</strong> Every stock change queues an update for each linked listing.</span>
               </li>
               <li>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                <span><strong>Persistent Queuing:</strong> Powered by BullMQ & Redis for durable order event storage.</span>
+                <span><strong>Queued Jobs:</strong> Order, stock and product syncs run as BullMQ jobs with exponential backoff.</span>
               </li>
               <li>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                <span><strong>DLQ Auto-Recovery:</strong> Failed updates isolate inside DLQ with options for manual retry.</span>
+                <span><strong>Dead-Letter Table:</strong> Jobs that use up their retries are kept in PostgreSQL until you retry them.</span>
               </li>
             </ul>
           </div>
@@ -183,8 +186,8 @@ export default function IndexPage() {
       {/* Feature Highlights */}
       <section className="features-section" id="features">
         <div className="section-header">
-          <h2 className="section-title">Core System Architecture Features</h2>
-          <p className="section-subtitle">Engineered for absolute reliability, security, and extreme high throughput.</p>
+          <h2 className="section-title">What It Does</h2>
+          <p className="section-subtitle">Each of these is in the code. The demo shows the dashboard side of them.</p>
         </div>
 
         <div className="features-grid">
@@ -192,48 +195,48 @@ export default function IndexPage() {
             <div className="feature-icon bg-indigo">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
             </div>
-            <h4>Live Inventory Sync</h4>
-            <p>Real-time webhook and scheduler tracking dispatches local WMS stock updates directly to multi-channel stores instantly.</p>
+            <h4>Stock and Listing Sync</h4>
+            <p>Adjusting or transferring stock queues a listing update per store. A listing is marked synced only after the marketplace call succeeds.</p>
           </div>
 
           <div className="feature-card glass-card">
             <div className="feature-icon bg-cyan">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M12 4v16M2 12h20"/></svg>
             </div>
-            <h4>Automatic Order Pull</h4>
-            <p>Captures orders immediately upon purchase across all endpoints, standardizing customer, item, and variant details to WMS.</p>
+            <h4>Order Import</h4>
+            <p>A webhook or a manual sync queues the import. Open orders reserve stock, shipped ones deduct it.</p>
           </div>
 
           <div className="feature-card glass-card">
             <div className="feature-icon bg-blue">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
             </div>
-            <h4>Rate Limiting & Quotas</h4>
-            <p>Enforces API quota management to protect connections, throttling calls cleanly based on marketplace limits.</p>
+            <h4>Rate Limit per Seller</h4>
+            <p>A sliding window in Redis counts calls for each seller account, so one busy store does not use up the quota of another.</p>
           </div>
 
           <div className="feature-card glass-card">
             <div className="feature-icon bg-red">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
             </div>
-            <h4>DLQ & Failed Recovery</h4>
-            <p>Isolates problematic updates. The operations staff can retry payloads manually via dashboard once corrected.</p>
+            <h4>Dead Letters and Retry</h4>
+            <p>After five failed attempts a job lands in a dead-letter table with its error. You can retry or discard it from the dashboard.</p>
           </div>
 
           <div className="feature-card glass-card">
             <div className="feature-icon bg-orange">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
             </div>
-            <h4>Live Fail Notifications</h4>
-            <p>Instant visual and auditory notifications on the controller dashboard for failed webhooks or connection drops.</p>
+            <h4>Failure Notifications</h4>
+            <p>The dashboard lists an alert when a job is dead-lettered or a webhook could not be processed.</p>
           </div>
 
           <div className="feature-card glass-card">
             <div className="feature-icon bg-green">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
             </div>
-            <h4>Audit Logging & Security</h4>
-            <p>Tracks administrator actions and event adjustments for full transparency, protected under NestJS token encryption.</p>
+            <h4>Access Control and Audit Log</h4>
+            <p>Roles and permissions guard the API, key actions are logged, and OAuth tokens are encrypted with AES-256-GCM.</p>
           </div>
         </div>
       </section>
@@ -241,8 +244,8 @@ export default function IndexPage() {
       {/* Supported Marketplaces */}
       <section className="marketplaces-section" id="marketplaces">
         <div className="section-header">
-          <h2 className="section-title">Supported Commerce Channels</h2>
-          <p className="section-subtitle">Plug-and-play connections with industry leaders. Zero additional code needed.</p>
+          <h2 className="section-title">Marketplaces</h2>
+          <p className="section-subtitle">All three share one connector interface. In development and tests, a mock marketplace server stands in for them.</p>
         </div>
 
         <div className="marketplaces-grid">
@@ -254,8 +257,8 @@ export default function IndexPage() {
               </svg>
             </div>
             <h3>Shopee</h3>
-            <p className="mp-status"><span className="status-indicator live"></span> LIVE & SYNCED</p>
-            <p className="mp-desc">Supports auto order retrieval, stock mapping, and refresh tokens.</p>
+            <p className="mp-status">MOCKED</p>
+            <p className="mp-desc">OAuth code is written but has not been run against a real seller account. Orders and stock use the mock.</p>
           </div>
 
           <div className="marketplace-card glass-card lazada">
@@ -266,8 +269,8 @@ export default function IndexPage() {
               </svg>
             </div>
             <h3>Lazada</h3>
-            <p className="mp-status"><span className="status-indicator live"></span> LIVE & SYNCED</p>
-            <p className="mp-desc">Full inventory callback webhooks with optimized rate throttling.</p>
+            <p className="mp-status">MOCKED</p>
+            <p className="mp-desc">OAuth code is written but has not been run against a real seller account. Orders and stock use the mock.</p>
           </div>
 
           <div className="marketplace-card glass-card tiktok">
@@ -278,8 +281,8 @@ export default function IndexPage() {
               </svg>
             </div>
             <h3>TikTok Shop</h3>
-            <p className="mp-status"><span className="status-indicator live"></span> LIVE & SYNCED</p>
-            <p className="mp-desc">Real-time purchase notification streams integrated natively.</p>
+            <p className="mp-status">MOCKED</p>
+            <p className="mp-desc">OAuth code is written but has not been run against a real seller account. Orders and stock use the mock.</p>
           </div>
         </div>
       </section>
@@ -287,68 +290,82 @@ export default function IndexPage() {
       {/* Architecture Overview */}
       <section className="architecture-section" id="architecture">
         <div className="section-header">
-          <h2 className="section-title">Under The Hood Architecture</h2>
-          <p className="section-subtitle">Designed as an asynchronous, event-driven ecosystem optimized for data integrity.</p>
+          <h2 className="section-title">Architecture</h2>
+          <p className="section-subtitle">An Nx monorepo with a NestJS API, a Next.js dashboard and this site.</p>
         </div>
 
         <div className="architecture-diagram glass-card">
           <div className="arch-node-grid">
             <div className="arch-block glass-card">
               <div className="arch-title">1. Marketplaces</div>
-              <div className="arch-details">Shopee / Lazada / TikTok Shop</div>
+              <div className="arch-details">Mock server for all three</div>
               <div className="arch-flow-arrow">▼ Webhooks & API</div>
             </div>
 
             <div className="arch-block glass-card border-cyan">
-              <div className="arch-title">2. Webhook Queue</div>
-              <div className="arch-details">BullMQ + Redis Event Broker</div>
-              <div className="arch-flow-arrow">▼ Asynchronous Stream</div>
+              <div className="arch-title">2. API</div>
+              <div className="arch-details">NestJS 11 on Express</div>
+              <div className="arch-flow-arrow">▼ Queued jobs</div>
             </div>
 
             <div className="arch-block glass-card border-indigo">
-              <div className="arch-title">3. Core Server</div>
-              <div className="arch-details">NestJS Controller + TypeORM + DLQ</div>
-              <div className="arch-flow-arrow">▼ State Dispatcher</div>
+              <div className="arch-title">3. Workers</div>
+              <div className="arch-details">BullMQ, PostgreSQL</div>
+              <div className="arch-flow-arrow">▼ Status</div>
             </div>
 
             <div className="arch-block glass-card border-green">
-              <div className="arch-title">4. Client Console</div>
-              <div className="arch-details">Next.js Operations Dashboard</div>
+              <div className="arch-title">4. Dashboard</div>
+              <div className="arch-details">Next.js</div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Benefits Metrics Section */}
-      <section className="benefits-section" id="benefits">
+      {/* What is real, what is simulated */}
+      <section className="problem-solution-section" id="status">
         <div className="section-header">
-          <h2 className="section-title">Measurable Platform Benefits</h2>
-          <p className="section-subtitle">Real numbers driving commercial success for modern warehousing hubs.</p>
+          <h2 className="section-title">What Is Real, What Is Simulated</h2>
+          <p className="section-subtitle">So you know what you are looking at.</p>
         </div>
 
-        <div className="benefits-grid">
-          <div className="benefit-metric-card glass-card">
-            <div className="metric-val text-primary">99.99%</div>
-            <h5>Synchronization Accuracy</h5>
-            <p>Virtually zero inventory mismatches across Shopee, Lazada, and TikTok Shop channels.</p>
+        <div className="problem-solution-grid">
+          <div className="prob-sol-card glass-card sol-card">
+            <div className="card-tag badge badge-success">Real code</div>
+            <h3>In the Repository</h3>
+            <ul className="list-items">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                <span><strong>Job queue:</strong> BullMQ jobs with five attempts and exponential backoff, plus a dead-letter table in PostgreSQL.</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                <span><strong>Webhook checks:</strong> HMAC-SHA256 signature, a 5-minute replay window, and duplicates blocked by a unique index in PostgreSQL.</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                <span><strong>Security:</strong> AES-256-GCM encryption for OAuth tokens, role-based permissions and an audit log.</span>
+              </li>
+            </ul>
           </div>
 
-          <div className="benefit-metric-card glass-card">
-            <div className="metric-val text-success">&lt; 2.0s</div>
-            <h5>Sync Processing Latency</h5>
-            <p>Immediate event dispatches from local change detection straight to online marketplace fronts.</p>
-          </div>
-
-          <div className="benefit-metric-card glass-card">
-            <div className="metric-val text-cyan">100%</div>
-            <h5>Failure Protection</h5>
-            <p>Failed callbacks are persistent in PostgreSQL DLQ tables to safeguard against message losses.</p>
-          </div>
-
-          <div className="benefit-metric-card glass-card">
-            <div className="metric-val text-orange">10x</div>
-            <h5>Operations Speedup</h5>
-            <p>Replaces manual listing checks with a single autonomous central dashboard manager.</p>
+          <div className="prob-sol-card glass-card">
+            <div className="card-tag badge badge-warning">Simulated</div>
+            <h3>Stand-Ins and Limits</h3>
+            <ul className="list-items simulated-items">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                <span><strong>Marketplaces:</strong> A mock server provides OAuth, orders, stock, rate limits and injected failures. Real TikTok Shop, Shopee and Lazada order and stock APIs are not integrated.</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                <span><strong>This demo:</strong> The dashboard is the real frontend, but its answers come from sample data in your browser, not from the API.</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                <span><strong>Usage:</strong> No merchant uses OmniSync, so there are no uptime, speed or savings figures to show.</span>
+              </li>
+            </ul>
           </div>
         </div>
       </section>
@@ -356,11 +373,11 @@ export default function IndexPage() {
       {/* Call to Action Footer */}
       <section className="cta-footer-section">
         <div className="cta-footer-card glass-card">
-          <h2>Ready to Synchronize Your Operations?</h2>
-          <p>Get started today with our secure, enterprise-ready multi-channel sync manager portal.</p>
+          <h2>See It Work</h2>
+          <p>Open the demo, retry a failed job and watch its order arrive. Reloading resets the data.</p>
           <div className="cta-actions">
-            <a href="http://localhost:3000/login" className="btn-primary cta-btn">
-              <span>Access Control Portal</span>
+            <a href={DEMO_URL} className="btn-primary cta-btn">
+              <span>Open live demo</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="btn-icon">
                 <path d="M5 12h14M12 5l7 7-7 7" />
               </svg>
@@ -371,7 +388,7 @@ export default function IndexPage() {
 
       {/* Footer */}
       <footer className="footer">
-        <p>&copy; 2026 OmniSync Platform. All rights reserved. Enterprise Warehousing Integrations.</p>
+        <p>OmniSync is a portfolio project with no real users or merchants. <a href={REPO_URL}>Source on GitHub</a></p>
       </footer>
 
       {/* Styling specific to Landing Page */}
@@ -485,6 +502,23 @@ export default function IndexPage() {
 
         .nav-links a:hover {
           color: #f8fafc;
+        }
+
+        .nav-actions {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+
+        .footer a {
+          color: #94a3b8;
+          text-decoration: underline;
+        }
+
+        @media (max-width: 480px) {
+          .nav-github {
+            display: none;
+          }
         }
 
         .nav-btn {
@@ -678,6 +712,10 @@ export default function IndexPage() {
         }
         .c-tag.info { background: rgba(99, 102, 241, 0.15); color: #6366f1; }
         .c-tag.success { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+
+        .simulated-items :global(svg) {
+          color: #f59e0b;
+        }
 
         /* Problem & Solution section */
         .problem-solution-section {
@@ -873,23 +911,11 @@ export default function IndexPage() {
           align-items: center;
           gap: 6px;
           padding: 2px 8px;
-          background: rgba(16, 185, 129, 0.08);
-          border: 1px solid rgba(16, 185, 129, 0.15);
+          background: rgba(245, 158, 11, 0.08);
+          border: 1px solid rgba(245, 158, 11, 0.15);
           border-radius: 4px;
-          color: #10b981;
+          color: #f59e0b;
           margin-bottom: 16px;
-        }
-
-        .status-indicator {
-          width: 6px;
-          height: 6px;
-          border-radius: 50%;
-        }
-
-        .status-indicator.live {
-          background: #10b981;
-          box-shadow: 0 0 6px #10b981;
-          animation: pulse 1.5s infinite;
         }
 
         @keyframes pulse {
@@ -979,49 +1005,6 @@ export default function IndexPage() {
           font-weight: 700;
         }
 
-        /* Benefits section */
-        .benefits-section {
-          max-width: 1200px;
-          margin: 0 auto;
-          padding: 80px 24px;
-          position: relative;
-          z-index: 10;
-        }
-
-        .benefits-grid {
-          display: grid;
-          grid-template-columns: repeat(4, 1fr);
-          gap: 24px;
-        }
-
-        .benefit-metric-card {
-          padding: 32px 24px;
-          text-align: center;
-          background: rgba(16, 22, 38, 0.4);
-          border-radius: 16px;
-        }
-
-        .metric-val {
-          font-size: 2.8rem;
-          font-weight: 800;
-          letter-spacing: -0.03em;
-          margin-bottom: 12px;
-          line-height: 1;
-        }
-
-        .benefit-metric-card h5 {
-          font-size: 1rem;
-          font-weight: 700;
-          margin-bottom: 10px;
-          color: #f8fafc;
-        }
-
-        .benefit-metric-card p {
-          font-size: 0.85rem;
-          line-height: 1.5;
-          color: #94a3b8;
-        }
-
         /* CTA Footer */
         .cta-footer-section {
           max-width: 1200px;
@@ -1078,7 +1061,7 @@ export default function IndexPage() {
         /* Media Queries for Responsiveness */
         @media (max-width: 1024px) {
           .hero-section {
-            grid-template-columns: 1fr;
+            grid-template-columns: minmax(0, 1fr);
             padding-top: 120px;
             gap: 40px;
             text-align: center;
@@ -1106,9 +1089,6 @@ export default function IndexPage() {
             display: none;
           }
 
-          .benefits-grid {
-            grid-template-columns: repeat(2, 1fr);
-          }
         }
 
         @media (max-width: 768px) {
@@ -1118,6 +1098,15 @@ export default function IndexPage() {
 
           .hero-title {
             font-size: 2.4rem;
+          }
+
+          .hero-ctas {
+            flex-wrap: wrap;
+          }
+
+          .console-line {
+            white-space: normal;
+            text-align: left;
           }
 
           .problem-solution-grid {
@@ -1134,11 +1123,15 @@ export default function IndexPage() {
         }
 
         @media (max-width: 480px) {
-          .arch-node-grid {
-            grid-template-columns: 1fr;
+          .dashboard-stat.glass-card {
+            padding: 10px 6px;
           }
 
-          .benefits-grid {
+          .stat-label {
+            font-size: 0.55rem;
+          }
+
+          .arch-node-grid {
             grid-template-columns: 1fr;
           }
 

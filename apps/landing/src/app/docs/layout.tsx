@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { DEMO_URL, REPO_URL } from '../links';
 
 interface SidebarItem {
   slug: string;
@@ -15,91 +16,91 @@ const docsCatalog: SidebarItem[] = [
     slug: 'admin/getting-started',
     title: 'Admin Onboarding Guide',
     category: 'ADMINISTRATION',
-    description: 'Introduction, default credentials, password policies, and user profiles.',
+    description: 'First steps, users and roles.',
   },
   {
     slug: 'admin/marketplaces',
     title: 'Marketplace Setup & OAuth',
     category: 'ADMINISTRATION',
-    description: 'TikTok Shop, Shopee, and Lazada secure API connectors setup guides.',
+    description: 'Connecting stores through OAuth.',
   },
   {
     slug: 'admin/products',
     title: 'Catalog Sync SOP',
     category: 'ADMINISTRATION',
-    description: 'SKU variant mappings, active sync procedures, and troubleshooting guidelines.',
+    description: 'Products, variants and marketplace listings.',
   },
   {
     slug: 'admin/inventory',
     title: 'Warehouse Stock Reconciliation',
     category: 'ADMINISTRATION',
-    description: 'Warehouse tracking, manual adjustments, and conflict-resolution rules.',
+    description: 'Warehouses, adjustments and transfers.',
   },
   {
     slug: 'admin/orders',
-    title: 'Order Sync & recovery',
+    title: 'Order Sync & Recovery',
     category: 'ADMINISTRATION',
-    description: 'Automated ingestion pipelines, status mappings, and resync workflows.',
+    description: 'How orders are imported and how to resync them.',
   },
   {
     slug: 'admin/monitoring',
-    title: 'Platform Visibility Matrix',
+    title: 'Monitoring',
     category: 'ADMINISTRATION',
-    description: 'Real-time dashboard metrics, query logs, audit trails, and queue tracking.',
+    description: 'Sync jobs, webhooks, dead letters and the audit log.',
   },
   {
     slug: 'operations',
-    title: 'Incident SOP & Escalations',
+    title: 'Operational Handbook',
     category: 'OPERATIONS',
-    description: 'Severity-1 platform outages, queue alerts, and engineer escalation paths.',
+    description: 'Handling failed jobs and expired stores.',
   },
   {
     slug: 'developers/architecture',
-    title: 'High & Low Level Architecture',
+    title: 'Architecture',
     category: 'DEVELOPMENT',
-    description: 'Microservice boundaries, BullMQ async queues, and database streams.',
+    description: 'The API, the queues and the database.',
   },
   {
     slug: 'developers/setup',
     title: 'Local Setup & Prerequisites',
     category: 'DEVELOPMENT',
-    description: 'PostgreSQL, Redis setups, env variables configurations, and test runners.',
+    description: 'PostgreSQL, Redis, environment variables and tests.',
   },
   {
     slug: 'developers/api',
     title: 'REST API References',
     category: 'DEVELOPMENT',
-    description: '14 functional REST API modules, payloads, and mock definitions.',
+    description: 'REST endpoints and payloads.',
   },
   {
     slug: 'developers/database',
     title: 'ERD Schema & Migrations',
     category: 'DEVELOPMENT',
-    description: 'TypeORM PostgreSQL entities, relationship indexes, and structural maps.',
+    description: 'TypeORM entities and migrations.',
   },
   {
     slug: 'developers/queues',
     title: 'Queue Workers Lifecycles',
     category: 'DEVELOPMENT',
-    description: 'Asynchronous workers, exponential retries, and DLQ tracking.',
+    description: 'Workers, retries and dead letters.',
   },
   {
     slug: 'devops',
-    title: 'Production Deployments',
-    category: 'DEVOPS & DEPLOYMENT',
-    description: 'Docker Compose production stacks, VPS setups, and Let\'s Encrypt SSL Nginx.',
+    title: 'Deployment',
+    category: 'DEPLOYMENT',
+    description: 'Running the stack with Docker Compose.',
   },
   {
     slug: 'devops/disaster-recovery',
-    title: 'Disaster Recovery SOPs',
-    category: 'DEVOPS & DEPLOYMENT',
-    description: 'Cron database backup scripts, restore validations, and S3 dumps.',
+    title: 'Backup & Recovery',
+    category: 'DEPLOYMENT',
+    description: 'Backing up and restoring the database.',
   },
   {
     slug: 'qa',
     title: 'Testing Strategy',
     category: 'QA TESTING',
-    description: 'Unit testing, integration testing, and mock connector validations.',
+    description: 'Unit and integration tests with the mock marketplace.',
   },
 ];
 
@@ -141,13 +142,14 @@ export default function DocsLayout({
             <a href="/#features">Features</a>
             <a href="/#marketplaces">Marketplaces</a>
             <a href="/#architecture">Architecture</a>
-            <a href="/#benefits">Benefits</a>
-            <a href="/business-overview">Business ROI</a>
+            <a href="/#status">What is real</a>
+            <a href="/business-overview">Use cases</a>
           </nav>
 
           <div className="nav-actions">
-            <a href="http://localhost:3000/login" className="btn-primary nav-btn">
-              <span>Access Portal</span>
+            <a href={REPO_URL} className="btn-secondary nav-btn nav-github" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href={DEMO_URL} className="btn-primary nav-btn">
+              <span>Open live demo</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="btn-icon">
                 <path d="M5 12h14M12 5l7 7-7 7" />
               </svg>
@@ -162,8 +164,7 @@ export default function DocsLayout({
           {/* Version badge */}
           <div className="sidebar-header">
             <div className="badge badge-info version-badge">
-              <span className="dot dot-green blink"></span>
-              <span>v1.2.0-stable</span>
+              <span>Portfolio project</span>
             </div>
           </div>
 
@@ -224,7 +225,7 @@ export default function DocsLayout({
 
       {/* Footer */}
       <footer className="footer">
-        <p>&copy; 2026 OmniSync Platform. All rights reserved. Enterprise Warehousing Integrations.</p>
+        <p>OmniSync is a portfolio project with no real users or merchants. <a href={REPO_URL}>Source on GitHub</a></p>
       </footer>
 
       {/* Styled JSX */}
@@ -236,6 +237,7 @@ export default function DocsLayout({
           position: relative;
           display: flex;
           flex-direction: column;
+          overflow: clip;
         }
 
         .ambient-glow {
@@ -326,6 +328,29 @@ export default function DocsLayout({
 
         .nav-links a:hover {
           color: #f8fafc;
+        }
+
+        .nav-actions {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+
+        .footer a {
+          color: #94a3b8;
+          text-decoration: underline;
+        }
+
+        @media (max-width: 768px) {
+          .nav-links {
+            display: none;
+          }
+        }
+
+        @media (max-width: 480px) {
+          .nav-github {
+            display: none;
+          }
         }
 
         .nav-btn {

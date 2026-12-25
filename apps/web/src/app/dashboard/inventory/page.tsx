@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
+import { apiFetch } from '../../../lib/api-client';
 
 interface Warehouse {
   id: string;
@@ -84,18 +85,14 @@ export default function InventoryPage() {
     description: ''
   });
 
-  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
   };
 
-  const fetchWarehouses = async (token: string) => {
+  const fetchWarehouses = async () => {
     try {
-      const res = await fetch(`${apiBase}/api/v1/inventory/warehouses`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await apiFetch('/inventory/warehouses');
       if (res.ok) {
         const data = await res.json();
         setWarehouses(data);
@@ -105,11 +102,9 @@ export default function InventoryPage() {
     }
   };
 
-  const fetchVariants = async (token: string) => {
+  const fetchVariants = async () => {
     try {
-      const res = await fetch(`${apiBase}/api/v1/products`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await apiFetch('/products');
       if (res.ok) {
         const data = await res.json();
         // Flatten variants
@@ -132,15 +127,12 @@ export default function InventoryPage() {
   const fetchInventories = async () => {
     try {
       setLoading(true);
-      const token = localStorage.getItem('access_token');
       
       let queryParams = `page=${page}&limit=10`;
       if (search) queryParams += `&search=${encodeURIComponent(search)}`;
       if (selectedWarehouseId) queryParams += `&warehouseId=${selectedWarehouseId}`;
 
-      const res = await fetch(`${apiBase}/api/v1/inventory?${queryParams}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await apiFetch(`/inventory?${queryParams}`);
 
       if (res.ok) {
         const data = await res.json();
@@ -167,10 +159,7 @@ export default function InventoryPage() {
 
   const fetchMovements = async () => {
     try {
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/inventory/movements?limit=15`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await apiFetch('/inventory/movements?limit=15');
       if (res.ok) {
         const data = await res.json();
         setMovements(data.data || []);
@@ -181,9 +170,8 @@ export default function InventoryPage() {
   };
 
   useEffect(() => {
-    const token = localStorage.getItem('access_token') || '';
-    fetchWarehouses(token);
-    fetchVariants(token);
+    fetchWarehouses();
+    fetchVariants();
   }, []);
 
   useEffect(() => {
@@ -198,13 +186,8 @@ export default function InventoryPage() {
     }
 
     try {
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/inventory/adjust`, {
+      const res = await apiFetch('/inventory/adjust', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
         body: JSON.stringify({
           warehouseId: adjustForm.warehouseId,
           variantId: adjustForm.variantId,
@@ -236,13 +219,8 @@ export default function InventoryPage() {
     }
 
     try {
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/inventory/transfer`, {
+      const res = await apiFetch('/inventory/transfer', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
         body: JSON.stringify({
           fromWarehouseId: transferForm.fromWarehouseId,
           toWarehouseId: transferForm.toWarehouseId,
@@ -287,7 +265,7 @@ export default function InventoryPage() {
           <div className="metric-icon blue-glow">📦</div>
           <div className="metric-info">
             <span className="metric-value">{totalPhysical}</span>
-            <span className="metric-label">Physical Stock Units</span>
+            <span className="metric-label">Physical Units (this page)</span>
           </div>
         </div>
 
@@ -295,7 +273,7 @@ export default function InventoryPage() {
           <div className="metric-icon yellow-glow">🔒</div>
           <div className="metric-info">
             <span className="metric-value">{totalReserved}</span>
-            <span className="metric-label">Reserved Units</span>
+            <span className="metric-label">Reserved Units (this page)</span>
           </div>
         </div>
 
@@ -303,7 +281,7 @@ export default function InventoryPage() {
           <div className="metric-icon green-glow">✅</div>
           <div className="metric-info">
             <span className="metric-value">{totalAvailable}</span>
-            <span className="metric-label">Net Available Stock</span>
+            <span className="metric-label">Available Units (this page)</span>
           </div>
         </div>
 
@@ -311,7 +289,7 @@ export default function InventoryPage() {
           <div className="metric-icon red-glow">⚠️</div>
           <div className="metric-info">
             <span className="metric-value">{lowStockCount}</span>
-            <span className="metric-label">Low Stock Alerts</span>
+            <span className="metric-label">Low Stock (this page)</span>
           </div>
         </div>
       </section>
@@ -324,13 +302,13 @@ export default function InventoryPage() {
             className="filter-search"
             placeholder="Search SKU or Variant Name..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           />
 
           <select
             className="filter-select"
             value={selectedWarehouseId}
-            onChange={(e) => setSelectedWarehouseId(e.target.value)}
+            onChange={(e) => { setSelectedWarehouseId(e.target.value); setPage(1); }}
           >
             <option value="">All Warehouses</option>
             {warehouses.map((wh) => (
@@ -370,7 +348,7 @@ export default function InventoryPage() {
         {loading ? (
           <div className="loader-container">
             <div className="spinner"></div>
-            <p>Scanning global supply networks...</p>
+            <p>Loading stock levels...</p>
           </div>
         ) : inventories.length === 0 ? (
           <div className="empty-state">

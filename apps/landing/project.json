@@ -5,5 +5,41 @@
   "projectType": "application",
   "tags": [],
   "// targets": "to see all targets run: nx show project landing --web",
-  "targets": {}
+  "targets": {
+    "build": {
+      "dependsOn": [
+        "^build",
+        {
+          "projects": [
+            "web"
+          ],
+          "target": "build-demo"
+        }
+      ],
+      "inputs": [
+        "default",
+        "^default",
+        {
+          "externalDependencies": [
+            "next"
+          ]
+        },
+        {
+          "dependentTasksOutputFiles": "**/*",
+          "transitive": true
+        },
+        "{workspaceRoot}/docs/**/*.md"
+      ]
+    },
+    "dev": {
+      "dependsOn": [
+        {
+          "projects": [
+            "web"
+          ],
+          "target": "build-demo"
+        }
+      ]
+    }
+  }
 }

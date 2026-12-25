@@ -2,6 +2,9 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { apiFetch } from '../../../lib/api-client';
+import { detailHref } from '../../../lib/detail-routes';
+import { formatPrice } from '../../../lib/format-price';
 
 interface Variant {
   id: string;
@@ -44,6 +47,9 @@ interface MarketplaceAccount {
   status: string;
 }
 
+const distinct = (values: (string | null)[]) =>
+  [...new Set(values.filter((v): v is string => !!v))].sort();
+
 export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [accounts, setAccounts] = useState<MarketplaceAccount[]>([]);
@@ -51,6 +57,7 @@ export default function ProductsPage() {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [brandFilter, setBrandFilter] = useState('');
+  const [filterOptions, setFilterOptions] = useState({ categories: [] as string[], brands: [] as string[] });
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // Modals & Drawers States
@@ -77,8 +84,6 @@ export default function ProductsPage() {
     marketplaceVariantId: '',
   });
 
-  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
@@ -86,18 +91,22 @@ export default function ProductsPage() {
 
   const fetchProducts = async () => {
     try {
-      const token = localStorage.getItem('access_token');
       const query = new URLSearchParams();
       if (search) query.append('search', search);
       if (categoryFilter) query.append('category', categoryFilter);
       if (brandFilter) query.append('brand', brandFilter);
 
-      const res = await fetch(`${apiBase}/api/v1/products?${query.toString()}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await apiFetch(`/products?${query.toString()}`);
       if (res.ok) {
         const data = await res.json();
-        setProducts(data.data || []);
+        const list: Product[] = data.data || [];
+        setProducts(list);
+        if (!search && !categoryFilter && !brandFilter) {
+          setFilterOptions({
+            categories: distinct(list.map((p) => p.category)),
+            brands: distinct(list.map((p) => p.brand)),
+          });
+        }
       }
     } catch (err) {
       console.error(err);
@@ -107,13 +116,10 @@ export default function ProductsPage() {
 
   const fetchAccounts = async () => {
     try {
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/marketplace-accounts`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await apiFetch('/marketplace-accounts');
       if (res.ok) {
         const data = await res.json();
-        setAccounts(data.filter((a: any) => a.status === 'active'));
+        setAccounts(data);
       }
     } catch (err) {
       console.error(err);
@@ -133,14 +139,12 @@ export default function ProductsPage() {
     }
 
     try {
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/products`, {
+      const res = await apiFetch('/products', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify(newProduct),
+        body: JSON.stringify({
+          ...newProduct,
+          variants: newProduct.variants.map((v) => ({ ...v, currency: 'IDR' })),
+        }),
       });
 
       if (res.ok) {
@@ -193,13 +197,8 @@ export default function ProductsPage() {
     }
 
     try {
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/products/mapping`, {
+      const res = await apiFetch('/products/mapping', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
         body: JSON.stringify(mappingForm),
       });
 
@@ -224,10 +223,8 @@ export default function ProductsPage() {
 
   const handleSyncProduct = async (id: string) => {
     try {
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/products/${id}/sync`, {
+      const res = await apiFetch(`/products/${id}/sync`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
         showToast('Sync pipeline dispatched successfully!');
@@ -272,7 +269,7 @@ export default function ProductsPage() {
           <div className="metric-icon purple-glow">🧬</div>
           <div className="metric-info">
             <span className="metric-value">{totalVariants}</span>
-            <span className="metric-label">Active Variants</span>
+            <span className="metric-label">Variants</span>
           </div>
         </div>
 
@@ -280,7 +277,7 @@ export default function ProductsPage() {
           <div className="metric-icon cyan-glow">🔗</div>
           <div className="metric-info">
             <span className="metric-value">{totalMappings}</span>
-            <span className="metric-label">Mapped SKUs</span>
+            <span className="metric-label">Marketplace Listings</span>
           </div>
         </div>
 
@@ -288,9 +285,9 @@ export default function ProductsPage() {
           <div className="metric-icon green-glow">⚡</div>
           <div className="metric-info">
             <span className="metric-value">
-              {totalMappings > 0 ? Math.round((totalSynced / totalMappings) * 100) : 100}%
+              {totalMappings > 0 ? `${Math.round((totalSynced / totalMappings) * 100)}%` : '—'}
             </span>
-            <span className="metric-label">Sync Health Rate</span>
+            <span className="metric-label">Listings Synced</span>
           </div>
         </div>
       </section>
@@ -312,18 +309,12 @@ export default function ProductsPage() {
         <div className="filters-group">
           <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
             <option value="">All Categories</option>
-            <option value="Electronics">Electronics</option>
-            <option value="Apparel">Apparel</option>
-            <option value="Home">Home & Living</option>
-            <option value="Health">Health & Beauty</option>
+            {filterOptions.categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
 
           <select value={brandFilter} onChange={(e) => setBrandFilter(e.target.value)}>
             <option value="">All Brands</option>
-            <option value="OmniSync">OmniSync</option>
-            <option value="Logitech">Logitech</option>
-            <option value="Samsung">Samsung</option>
-            <option value="Nike">Nike</option>
+            {filterOptions.brands.map((b) => <option key={b} value={b}>{b}</option>)}
           </select>
         </div>
 
@@ -342,7 +333,7 @@ export default function ProductsPage() {
         {loading ? (
           <div className="loader-container">
             <div className="spinner"></div>
-            <p>Scanning Master Inventory...</p>
+            <p>Loading products...</p>
           </div>
         ) : products.length === 0 ? (
           <div className="empty-state">
@@ -381,7 +372,7 @@ export default function ProductsPage() {
                     <div className="variants-pills">
                       {product.variants?.map((v) => (
                         <span key={v.id} className="pill-variant">
-                          {v.variantName} ({v.price} {v.currency})
+                          {v.variantName} ({formatPrice(v.price, v.currency)})
                         </span>
                       )) || <span className="text-secondary">-</span>}
                     </div>
@@ -389,7 +380,8 @@ export default function ProductsPage() {
                   <td>
                     <div className="mappings-stack">
                       {product.mappings?.map((m) => {
-                        const market = m.marketplaceAccount?.marketplace || 'store';
+                        const market =
+                          accounts.find((a) => a.id === m.marketplaceAccountId)?.marketplace || 'store';
                         const status = m.syncStatus;
                         return (
                           <span key={m.id} className={`badge-mapping market-${market} status-${status}`}>
@@ -409,7 +401,7 @@ export default function ProductsPage() {
                   </td>
                   <td>
                     <div className="row-actions">
-                      <Link href={`/dashboard/products/${product.id}`} className="btn-action-icon" title="View details & mapping">
+                      <Link href={detailHref('products', product.id)} className="btn-action-icon" title="View details & mapping">
                         👁️
                       </Link>
                       {product.mappings?.length > 0 && (
@@ -522,7 +514,7 @@ export default function ProductsPage() {
                   />
                   <input
                     type="number"
-                    placeholder="Price ($)"
+                    placeholder="Price (IDR)"
                     value={newVariant.price || ''}
                     onChange={(e) => setNewVariant({ ...newVariant, price: Number(e.target.value) })}
                   />
@@ -554,7 +546,7 @@ export default function ProductsPage() {
                         <tr key={idx}>
                           <td>{v.variantName}</td>
                           <td><code>{v.variantSku}</code></td>
-                          <td>${v.price}</td>
+                          <td>{formatPrice(v.price, 'IDR')}</td>
                           <td>{v.weight} KG</td>
                           <td>
                             <button
@@ -622,7 +614,7 @@ export default function ProductsPage() {
                   onChange={(e) => setMappingForm({ ...mappingForm, marketplaceAccountId: e.target.value })}
                 >
                   <option value="">-- Choose Integration --</option>
-                  {accounts.map((a) => (
+                  {accounts.filter((a) => a.status === 'active').map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.marketplace.toUpperCase()} - {a.sellerName}
                     </option>

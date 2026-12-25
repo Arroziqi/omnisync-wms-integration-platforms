@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
+import { apiFetch } from '../../../lib/api-client';
 
 interface Warehouse {
   id: string;
@@ -25,8 +26,6 @@ export default function WarehousesPage() {
   const [newWarehouse, setNewWarehouse] = useState({ code: '', name: '', address: '', isActive: true });
   const [editingWarehouse, setEditingWarehouse] = useState<Warehouse | null>(null);
 
-  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
-
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
@@ -35,10 +34,7 @@ export default function WarehousesPage() {
   const fetchWarehouses = async () => {
     try {
       setLoading(true);
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/inventory/warehouses`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await apiFetch('/inventory/warehouses');
       if (res.ok) {
         const data = await res.json();
         setWarehouses(data);
@@ -65,13 +61,8 @@ export default function WarehousesPage() {
     }
 
     try {
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/inventory/warehouses`, {
+      const res = await apiFetch('/inventory/warehouses', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
         body: JSON.stringify(newWarehouse)
       });
 
@@ -94,13 +85,8 @@ export default function WarehousesPage() {
     if (!editingWarehouse) return;
 
     try {
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/inventory/warehouses/${editingWarehouse.id}`, {
+      const res = await apiFetch(`/inventory/warehouses/${editingWarehouse.id}`, {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
         body: JSON.stringify({
           code: editingWarehouse.code,
           name: editingWarehouse.name,
@@ -125,13 +111,8 @@ export default function WarehousesPage() {
 
   const handleToggleActive = async (warehouse: Warehouse) => {
     try {
-      const token = localStorage.getItem('access_token');
-      const res = await fetch(`${apiBase}/api/v1/inventory/warehouses/${warehouse.id}`, {
+      const res = await apiFetch(`/inventory/warehouses/${warehouse.id}`, {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
         body: JSON.stringify({ isActive: !warehouse.isActive })
       });
 
@@ -199,7 +180,7 @@ export default function WarehousesPage() {
         {loading ? (
           <div className="loader-container">
             <div className="spinner"></div>
-            <p>Scanning supply chain network...</p>
+            <p>Loading warehouses...</p>
           </div>
         ) : warehouses.length === 0 ? (
           <div className="empty-state glass-card">

@@ -55,3 +55,9 @@ certs/*.crt
 
 .env
 .env.local
+
+# Static dashboard demo: built from apps/web by "web:build-demo"
+apps/landing/public/demo
+apps/.web-demo-*
+
+*.tsbuildinfo

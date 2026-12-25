@@ -2,13 +2,13 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { session } from '../lib/api-client';
 
 export default function IndexPage() {
   const router = useRouter();
 
   useEffect(() => {
-    const token = localStorage.getItem('access_token');
-    if (token) {
+    if (session.isSignedIn()) {
       router.replace('/dashboard');
     } else {
       router.replace('/login');
